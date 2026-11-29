@@ -22,6 +22,11 @@ export function AddQubo({ snapshot, provider }: { snapshot: ProviderSnapshot; pr
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    // Guard against a double-fire (fast double-click / double Enter before React
+    // re-renders the disabled button) sending two concurrent login requests for
+    // the same account — `disabled={busy}` alone doesn't prevent that, since the
+    // handler itself didn't check `busy` before this.
+    if (busy) return;
     setBusy(true); setErr(null);
     try {
       const r = await provider.signIn(email, password);

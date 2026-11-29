@@ -97,6 +97,71 @@ as a missing protocol step**, not quietly left out. If you have a new/unconfigur
 it must be onboarded with the official Qubo app first; once it shows up in your Qubo
 account, MyAir's existing discovery (capability A) can see and control it.
 
+## "Limit reached" sign-in investigation (2026-11-29)
+
+A report that the official Qubo app can sign in to an account but MyAir shows
+"Limit reached" was investigated by diffing MyAir's login flow against
+`selvakk2k/qubopy` (cloned fresh for this check: `qubopy/auth.py`,
+`qubopy/const.py`), field by field:
+
+- **Endpoint**: `POST /sms/api/v1/sp/{sp}/user/login?system=CS` — identical.
+- **Headers**: `Content-Type: application/json`, `App-Id: com.hero.iot`,
+  `Source-Device-Id: <persisted UUID>`, `Source: USER`, `Token-Type: USER` —
+  identical to `QuboAuth.login_with_email()`.
+- **Body**: `{"username": email, "email": email, "password": password,
+  "deviceAttribute": "MyAir"}` — identical in shape to qubopy's payload (it
+  sends the same four fields, with `deviceAttribute` defaulting to `"Qubopy"`
+  instead of `"MyAir"` — that field is only a label shown under Account ->
+  Logged In Devices, not a credential, so the different string is cosmetic).
+- **Authenticated-request headers** (`getUnits`/`getDevicesForUnit`/shadow
+  read/write) and the **refresh** call's headers/body also match
+  `QuboAuth.get_headers()` / `refresh_session()` exactly.
+- **`Source-Device-Id` persistence**: generated once via `UUID.randomUUID()`
+  and saved to a dedicated `SharedPreferences` file
+  (`QuboProvider.sourceDeviceId()`), re-read (not regenerated) on every later
+  call — the same persist-once pattern as qubopy's `_get_or_create_device_id()`.
+- **"Limit reached" does not appear anywhere in MyAir's own source.** It is
+  not a string MyAir authored; `QuboApiClient.describeError()` only ever
+  relays the server's own `message`/`code` JSON fields verbatim. So this is a
+  real response from Qubo's server, not a MyAir-generated error.
+
+**Conclusion: no divergence was found between MyAir's login request and the
+documented/reference protocol.** The request MyAir sends is, field for field,
+the same request qubopy's own author verified against the real Qubo API. That
+rules out a header/body/endpoint bug as the cause.
+
+The one real (if minor) client-side issue found: `AddQubo.tsx`'s submit
+handler set `busy` but never checked it first, so a fast double-click or a
+double Enter-key-then-click could fire two concurrent login requests for the
+same account before React re-rendered the disabled button. Fixed by adding
+an early `if (busy) return;` guard. This is a legitimate correctness fix
+(point 5 of the brief asked specifically to check for it), but it is **not
+confirmed to be the cause** of "Limit reached" — it's closing a real gap,
+not a diagnosed root cause.
+
+Given the request itself matches the reference byte-for-byte, the remaining,
+most consistent explanation is that **Qubo's server is enforcing a real,
+account-side limit** — most plausibly the "Logged In Devices" cap visible in
+the official app under Account -> Logged In Devices. Every fresh MyAir
+install (or `adb shell pm clear`, or uninstall/reinstall during development
+and testing) generates a brand-new `Source-Device-Id` and therefore a new
+session entry on the account; if that account has been used to test many
+MyAir builds, those entries accumulate and can exhaust a per-account device
+cap that the official app's single long-lived session never hits. This is
+not something MyAir's client should — or safely can — work around: doing so
+would mean either reusing someone else's stable device identity (defeats the
+purpose of the per-install id) or bypassing whatever cap/throttle Qubo's
+server is enforcing, both of which this project's constraints rule out.
+
+**What to actually do about it:** open the official Qubo app -> Account ->
+Logged In Devices, and remove old/stale sessions (anything not the official
+app's own current session) to free up room, then try signing in to MyAir
+again. If "Limit reached" persists immediately after clearing old sessions
+with only one fresh attempt, that would point at a short-lived login-attempt
+throttle instead, which clears on its own after a wait — in neither case is
+there a MyAir request to fix, since the request itself already matches the
+verified protocol.
+
 ## Fix made in this verification pass
 
 `QuboApiClient.getUnits()`/`getDevicesForUnit()` originally assumed the `/units` and
