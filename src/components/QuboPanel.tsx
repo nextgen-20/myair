@@ -100,7 +100,7 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
   return (
-    <div className={'qpanel band-' + band.key}>
+    <div className={'qpanel band-' + band.key + (offline ? ' offline' : '')}>
       <div className="qpanelGlow" aria-hidden />
 
       <div className="qpanelTop">

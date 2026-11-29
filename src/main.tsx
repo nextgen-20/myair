@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AirVent, Activity, Workflow, Cloud, Home, Plus, Settings, ShieldCheck, Wind, Gauge, ChevronRight, ChevronLeft, ListChecks, Radio, Bell, Clock3, Building2, Lightbulb, SlidersHorizontal, Filter, Zap } from 'lucide-react';
+import { AirVent, Activity, Workflow, Cloud, Home, Plus, Settings, ShieldCheck, Wind, Gauge, ChevronRight, ChevronLeft, ListChecks, Radio, Bell, Clock3, Building2, Lightbulb, SlidersHorizontal, Filter, Zap, Smartphone, HelpCircle } from 'lucide-react';
 import './style.css';
 import { useProvider } from './providers/useProvider';
 import type { ProviderSnapshot, PurifierProvider, PurifierDevice } from './providers/types';
@@ -13,9 +13,18 @@ import { PhaseBanner } from './components/PhaseBanner';
 import { Controls } from './components/Controls';
 import { QuboPanel } from './components/QuboPanel';
 import { AirIllustration, NoDeviceIcon } from './components/AirIllustration';
-import { connectivityLabel } from './providers/format';
+import { connectivityLabel, deviceIconKind } from './providers/format';
 import { QUBO_PROVENANCE } from './providers/qubo/status';
 import { useQuboProvider } from './providers/qubo/useQuboProvider';
+
+/** Cosmetic only — reflects the real supported/model/name fields, invents nothing. */
+function DeviceTypeIcon({ d }: { d: PurifierDevice }) {
+  switch (deviceIconKind(d)) {
+    case 'purifier': return <AirVent />;
+    case 'mobile': return <Smartphone />;
+    default: return <HelpCircle />;
+  }
+}
 
 /** The 3 primary destinations shown in the bottom tab bar, matching the reference
  * screenshot exactly. Every other page is still fully implemented and reachable
@@ -45,6 +54,20 @@ function App() {
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('myair-theme') === 'dark');
   useEffect(() => { document.documentElement.dataset.theme = darkMode ? 'dark' : 'light'; localStorage.setItem('myair-theme', darkMode ? 'dark' : 'light'); }, [darkMode]);
   const add = () => setPage('Add Qubo');
+
+  // Sliding active-tab indicator: measures the active button's real position so it
+  // glides to wherever the tab actually is, rather than just fading in/out in place.
+  const navRef = useRef<HTMLElement>(null);
+  const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const btn = navRef.current?.querySelector('button.active') as HTMLElement | null;
+      if (btn) setIndicator({ left: btn.offsetLeft, width: btn.offsetWidth });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [page]);
 
   const tagged: TaggedDevice[] = [
     ...google.snapshot.devices.map((device) => ({ device, provider: google.provider, sourceLabel: 'Google Home' })),
@@ -85,7 +108,8 @@ function App() {
           {page === 'Settings' && <SettingsPage setPage={setPage} />}
         </div>
       </main>
-      <nav className="bottomTabs">
+      <nav className="bottomTabs" ref={navRef}>
+        {indicator && <span className="tabIndicatorPill" style={{ transform: `translateX(${indicator.left}px)`, width: indicator.width }} aria-hidden />}
         {bottomTabs.map(([key, label, I]) => (
           <button key={key} className={page === key ? 'active' : ''} onClick={() => setPage(key)}>
             <I size={21} /><span>{label}</span>
@@ -199,12 +223,13 @@ function Devices({ tagged, add }: { tagged: TaggedDevice[]; add: () => void }) {
       {tagged.length === 0 ? (
         <div className="empty compact"><AirVent size={24} /><h3>No devices</h3><p>Connect Google Home or your Qubo account to discover purifiers.</p></div>
       ) : tagged.map(({ device: d, sourceLabel }) => (
-        <div className="device card" key={`${sourceLabel}:${d.id}`}>
-          <div className="deviceIcon"><AirVent /></div>
+        <div className={'device card' + (d.supported ? '' : ' unsupported')} key={`${sourceLabel}:${d.id}`}>
+          <div className={'deviceIcon' + (d.supported ? '' : ' quiet')}><DeviceTypeIcon d={d} /></div>
           <div className="deviceInfo">
-            <h3>{d.name}{d.model ? ` (${d.model})` : ''}</h3>
-            <p>{sourceLabel} · {d.room ?? 'Room not reported'} · {d.supported ? 'Air purifier' : 'Unsupported device'}</p>
-            {!d.supported && d.unsupportedReason && <p className="warn">{d.unsupportedReason}</p>}
+            <h3>{d.name}</h3>
+            {d.model && <span className="deviceModel">{d.model}</span>}
+            <p>{sourceLabel} · {d.room ?? 'Room not reported'} · {d.supported ? 'Air purifier' : 'Unsupported'}</p>
+            {!d.supported && d.unsupportedReason && <p className="deviceReason">{d.unsupportedReason}</p>}
           </div>
           <span className={'status ' + (d.connectivity === 'offline' ? 'bad' : '')}><i /> {connectivityLabel(d.connectivity)}</span>
         </div>

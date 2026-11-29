@@ -1,10 +1,19 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { ShieldCheck, LogOut, Wind } from 'lucide-react';
-import type { ProviderSnapshot } from '../providers/types';
+import { ShieldCheck, LogOut, Wind, Smartphone, HelpCircle } from 'lucide-react';
+import type { ProviderSnapshot, PurifierDevice } from '../providers/types';
 import type { QuboPurifierProvider } from '../providers/qubo/nativeQuboProvider';
 import { PhaseBanner } from '../components/PhaseBanner';
 import { Controls } from '../components/Controls';
-import { connectivityLabel } from '../providers/format';
+import { connectivityLabel, deviceIconKind } from '../providers/format';
+
+/** Cosmetic only — reflects the real supported/model/name fields, invents nothing. */
+function DeviceTypeIcon({ d }: { d: PurifierDevice }) {
+  switch (deviceIconKind(d)) {
+    case 'purifier': return <Wind />;
+    case 'mobile': return <Smartphone />;
+    default: return <HelpCircle />;
+  }
+}
 
 /**
  * Add Device -> Qubo -> Qubo Login -> Discover Devices -> Select -> Purifier Dashboard.
@@ -97,11 +106,12 @@ export function AddQubo({ snapshot, provider }: { snapshot: ProviderSnapshot; pr
         <button className="ghost" onClick={() => provider.signOut()}><LogOut size={16} /> Sign out</button>
       </div>
       {snapshot.devices.map((d) => (
-        <div className={'device card clickable' + (selected === d.id ? ' sel' : '')} key={d.id} onClick={() => setSelected(d.id)}>
-          <div className="deviceIcon"><Wind /></div>
+        <div className={'device card clickable' + (selected === d.id ? ' sel' : '') + (d.supported ? '' : ' unsupported')} key={d.id} onClick={() => setSelected(d.id)}>
+          <div className={'deviceIcon' + (d.supported ? '' : ' quiet')}><DeviceTypeIcon d={d} /></div>
           <div className="deviceInfo">
-            <h3>{d.name}{d.model ? ` (${d.model})` : ''}</h3>
-            <p>{d.supported ? 'Air purifier' : `Not supported${d.unsupportedReason ? ` — ${d.unsupportedReason}` : ''}`}</p>
+            <h3>{d.name}</h3>
+            {d.model && <span className="deviceModel">{d.model}</span>}
+            <p className={d.supported ? '' : 'deviceReason'}>{d.supported ? 'Air purifier' : (d.unsupportedReason ?? 'Not supported')}</p>
           </div>
           <span className={'status ' + (d.connectivity === 'offline' ? 'bad' : '')}><i /> {connectivityLabel(d.connectivity)}</span>
         </div>
