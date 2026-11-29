@@ -113,8 +113,8 @@ button:active:not(:disabled){transform:scale(.96)}
 .aqCards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.aqMetric{padding:20px;min-height:150px}.aqMetric>span,.aqStat>span{font-family:'Space Mono',monospace;font-size:10px;letter-spacing:1px;color:#6f93ac}.aqMetric strong{display:block;font-size:40px;line-height:1.1;color:#f4fbff;margin:10px 0 7px}.aqMetric em{font-style:normal;font-size:12px;color:#9eb6c8}.aqMetric small{display:block;color:#6f879b;font-size:11px;line-height:1.5;margin-top:9px}
 .aqPill{display:inline-block!important;padding:4px 8px;border-radius:999px;border:1px solid currentColor;font-size:10px!important}.aqPill.good{color:#4fe39a}.aqPill.moderate{color:#f0c250}.aqPill.usg{color:#f09a4e}.aqPill.unhealthy{color:#f26a55}.aqPill.very{color:#d878c5}.aqPill.hazard{color:#c88bf0}.aqPill.unknown{color:#718aa0}
 .aqChartCard{padding:20px}.aqChartHead{display:flex;justify-content:space-between;align-items:flex-start}.aqChartHead h3{margin:6px 0 0;color:#eaf6ff}.aqLegend{display:flex;gap:15px;color:#91aabd;font-size:11px}.aqLegend span{display:flex;align-items:center;gap:6px}.aqLegend i{width:8px;height:8px;border-radius:50%;display:inline-block}.indoorDot{background:#63d6ff}.outdoorDot{background:#f08c62}.rangeTabs{display:flex;gap:6px;margin:17px 0 8px}.rangeTabs button{border:1px solid var(--line);background:#0b1d30;color:#7f99ae;padding:7px 12px;border-radius:8px;font-size:11px}.rangeTabs button.sel{color:#eaf6ff;border-color:#3b7696;background:#123552}.aqGraph{height:320px;min-width:0}.aqGraph svg{width:100%;height:280px;overflow:visible}.gridLine{stroke:#183148;stroke-width:1}.axisText{fill:#607d94;font-size:10px}.aqPath{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.aqPath.indoor{stroke:#63d6ff;filter:drop-shadow(0 0 5px rgba(99,214,255,.35))}.aqPath.outdoor{stroke:#f08c62;filter:drop-shadow(0 0 5px rgba(240,140,98,.25))}.aqXAxis{display:flex;justify-content:space-between;color:#607d94;font-size:10px;padding:0 20px}.aqEmpty{height:280px;display:grid;place-content:center;justify-items:center;text-align:center;color:#6f879b}.aqEmpty h3{color:#cfe1ee;margin:10px 0 4px}.aqEmpty p{font-size:12px;max-width:380px;line-height:1.5}
-.aqStats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.aqStat{padding:17px}.aqStat b{display:block;font-size:27px;color:#eff8ff;margin:8px 0 3px}.aqStat small{color:#6f879b;font-size:10px}.aqNote{display:flex;gap:8px;align-items:flex-start;color:#71899d;font-size:10px;line-height:1.6;padding:0 3px}.aqNote svg{flex:0 0 auto;margin-top:2px}
-@media(max-width:900px){.aqCards{grid-template-columns:1fr 1fr}.aqStats{grid-template-columns:1fr 1fr}}@media(max-width:600px){.aqCards,.aqStats{grid-template-columns:1fr}.aqChartHead{display:block}.aqLegend{margin-top:10px}.aqActions{margin-top:8px}.aqActions .ghost{padding:7px 9px}.aqGraph{height:280px}.aqGraph svg{height:240px}}
+.aqStats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.aqStat{padding:17px}.aqStat b{display:block;font-size:27px;color:#eff8ff;margin:8px 0 3px}.aqStat small{color:#6f879b;font-size:10px}.aqNote{display:flex;gap:8px;align-items:flex-start;color:#71899d;font-size:10px;line-height:1.6;padding:0 3px}.aqNote svg{flex:0 0 auto;margin-top:2px}
+@media(max-width:900px){.aqCards{grid-template-columns:1fr 1fr}.aqStats{grid-template-columns:1fr 1fr}}@media(max-width:600px){.aqCards{grid-template-columns:1fr}.aqStats{grid-template-columns:1fr 1fr}.aqChartHead{display:block}.aqLegend{margin-top:10px}.aqActions{margin-top:8px}.aqActions .ghost{padding:7px 9px}.aqGraph{height:280px}.aqGraph svg{height:240px}}
 
 /* --- Qubo reference-style control layout --- */
 .qpanel{padding:14px 18px 18px;max-width:760px;margin:0 auto;border-radius:24px;background:radial-gradient(110% 90% at 50% 42%,#101c22 0%,#071017 62%,#050b10 100%);border-color:#18252d}
@@ -260,6 +260,38 @@ button:not(:disabled):focus-visible{outline:2px solid rgba(103,217,255,.55);outl
 /* Only a live, online purifier "breathes" — an offline one holds a still, muted glow
    instead of implying activity that isn't there. */
 .qpanel.offline .qpanelGlow{animation-play-state:paused;opacity:.35}
+
+/* A second, tighter halo directly behind the ring (distinct from the panel-wide glow above)
+   that visibly fluctuates in the current AQI band's color — green/amber/red — rather than a
+   single static hue. Kept subtle: opacity stays low and movement is a gentle scale, not a flash. */
+.qRingAura{position:absolute;inset:8%;border-radius:50%;filter:blur(26px);opacity:.55;z-index:0;pointer-events:none;animation:myair-ring-pulse 3.6s ease-in-out infinite;will-change:opacity,transform}
+.qRingAura.band-unknown{animation-play-state:paused;opacity:.2}
+.qRingAura.offline{animation-play-state:paused;opacity:.2}
+@keyframes myair-ring-pulse{0%,100%{opacity:.4;transform:scale(.97)}50%{opacity:.68;transform:scale(1.04)}}
+
+.qUnitRow{display:flex;align-items:center;gap:6px}
+.qUnitToggle{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;cursor:pointer;transition:transform 180ms var(--ease-out,ease),background 180ms ease}
+.qUnitToggle:hover{background:rgba(255,255,255,.12)}
+.qUnitToggle:active{transform:scale(.88) rotate(90deg)}
+.qUnitSub{font-size:11px;color:#8396a6;margin-top:-2px}
+
+.qWeekRow{position:relative;z-index:1;display:flex;gap:10px;margin:2px 0 14px}
+.qWeekStat{flex:1;display:flex;align-items:center;gap:9px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:10px 12px}
+.qWeekIcon{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;flex:0 0 auto}
+.qWeekIcon.high{background:rgba(242,106,85,.16);color:#f26a55}
+.qWeekIcon.low{background:rgba(79,227,154,.16);color:#4fe39a}
+.qWeekStat .qWeekLabel{display:block;font-size:10px;color:#8396a6;text-transform:uppercase;letter-spacing:.4px}
+.qWeekStat strong{display:block;font-size:16px;font-weight:700;line-height:1.3}
+.qWeekStat small{color:#6f879b;font-size:10px}
+.qWeekEmpty{flex:1;font-size:12px;color:#8396a6;line-height:1.5;padding:10px 2px}
+:root[data-theme="light"] .qWeekStat{background:#fff;border-color:#e0ebef}
+:root[data-theme="light"] .qWeekStat strong{color:#102630}
+:root[data-theme="light"] .qUnitToggle{border-color:#c9d8de;background:#eef5f8;color:#3c5664}
+:root[data-theme="light"] .qUnitToggle:hover{background:#e2ecf0}
+:root[data-theme="light"] .qUnitSub{color:#5d7887}
+:root[data-theme="light"] .qWeekEmpty{color:#5d7887}
+
+.qModeSub{display:block;font-size:8px;font-weight:600;letter-spacing:.3px;color:inherit;opacity:.7;text-transform:uppercase;margin-top:1px}
 .qRingValue{transition:stroke-dashoffset 800ms var(--ease-out),stroke 260ms ease,filter 260ms ease}
 .qModeBtn:hover:not(:disabled) .qModeIcon,.qBarBtn:hover:not(:disabled){transform:translateY(-2px)}
 .qModeIcon{transition:transform 220ms var(--ease-out),background-color 180ms ease,border-color 180ms ease,box-shadow 180ms ease}

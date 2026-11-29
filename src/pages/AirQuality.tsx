@@ -1,26 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Activity, MapPin, RefreshCw, Wind } from 'lucide-react';
 import type { PurifierDevice } from '../providers/types';
+import { pm25ToAqi as indoorAqi, aqiCategory as band } from '../providers/aqi';
 
 type Point = { time: string; indoor: number | null; outdoor: number | null; outdoorPm25: number | null };
 const KEY = 'myair-aq-history-v1';
 
-function indoorAqi(pm25: number | null): number | null {
-  if (pm25 == null || !Number.isFinite(pm25)) return null;
-  const v = Math.max(0, pm25);
-  const b = [[0,12,0,50],[12.1,35.4,51,100],[35.5,55.4,101,150],[55.5,150.4,151,200],[150.5,250.4,201,300],[250.5,350.4,301,400],[350.5,500.4,401,500]];
-  for (const [lo,hi,ilo,ihi] of b) if (v >= lo && v <= hi) return Math.round(((ihi-ilo)/(hi-lo))*(v-lo)+ilo);
-  return v > 500.4 ? 500 : null;
-}
-function band(aqi: number | null) {
-  if (aqi == null) return { label:'No data', cls:'unknown' };
-  if (aqi <= 50) return { label:'Good', cls:'good' };
-  if (aqi <= 100) return { label:'Moderate', cls:'moderate' };
-  if (aqi <= 150) return { label:'Unhealthy for sensitive groups', cls:'usg' };
-  if (aqi <= 200) return { label:'Unhealthy', cls:'unhealthy' };
-  if (aqi <= 300) return { label:'Very unhealthy', cls:'very' };
-  return { label:'Hazardous', cls:'hazard' };
-}
 function loadHistory(): Point[] { try { return JSON.parse(localStorage.getItem(KEY) || '[]') as Point[]; } catch { return []; } }
 function saveHistory(points: Point[]) { localStorage.setItem(KEY, JSON.stringify(points.slice(-720))); }
 function fmtTime(s: string) { return new Date(s).toLocaleTimeString([], { hour:'numeric', minute:'2-digit' }); }
@@ -117,6 +102,8 @@ export function AirQuality({ device }: { device?: PurifierDevice }) {
       <div className="card aqStat"><span>INDOOR AVERAGE</span><b>{indoorAvg ?? '—'}</b><small>Collected period</small></div>
       <div className="card aqStat"><span>OUTDOOR AVERAGE</span><b>{outdoorAvg ?? '—'}</b><small>Open-Meteo US AQI</small></div>
       <div className="card aqStat"><span>BEST INDOOR</span><b>{shown.map(x=>x.indoor).filter((v):v is number=>v!=null).length?Math.min(...shown.map(x=>x.indoor).filter((v):v is number=>v!=null)):'—'}</b><small>Lowest recorded AQI</small></div>
+      <div className="card aqStat"><span>WORST INDOOR</span><b>{shown.map(x=>x.indoor).filter((v):v is number=>v!=null).length?Math.max(...shown.map(x=>x.indoor).filter((v):v is number=>v!=null)):'—'}</b><small>Highest recorded AQI</small></div>
+      <div className="card aqStat"><span>BEST OUTDOOR</span><b>{shown.map(x=>x.outdoor).filter((v):v is number=>v!=null).length?Math.min(...shown.map(x=>x.outdoor).filter((v):v is number=>v!=null)):'—'}</b><small>Lowest recorded AQI</small></div>
       <div className="card aqStat"><span>WORST OUTDOOR</span><b>{shown.map(x=>x.outdoor).filter((v):v is number=>v!=null).length?Math.max(...shown.map(x=>x.outdoor).filter((v):v is number=>v!=null)):'—'}</b><small>Highest recorded AQI</small></div>
     </div>
     <div className="aqNote"><Wind size={15}/><span>Outdoor air-quality data is supplied by Open-Meteo/CAMS. Indoor AQI is a PM2.5-based estimate so it can be compared on the same scale; it is not an official 24-hour regulatory AQI.</span></div>

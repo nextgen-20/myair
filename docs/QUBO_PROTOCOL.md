@@ -200,6 +200,38 @@ account with at least one purifier already added via the official Qubo app.
 unconfigured purifier; a new R250 must be commissioned with the official Qubo app, after
 which it becomes testable under (A) above.
 
+## Dashboard UI additions (2026-11-29): AQI toggle, weekly highlights, ring colour
+
+The hero ring can now show either the raw PM2.5 reading Qubo reports (µg/m³) or the US EPA
+AQI computed from that same reading, via a toggle. The conversion (`src/providers/aqi.ts`)
+is the standard public EPA PM2.5 breakpoint table — a deterministic formula applied to a real
+reading, not a value fetched from or attributed to Qubo. The green/amber/red band shown
+around the ring is always derived from the computed AQI (0-50/51-100/101+), not the raw PM2.5
+number directly — the two scales aren't the same shape, so banding on raw PM2.5 against
+AQI-style cutoffs (the previous behaviour) under-counted how polluted a reading actually was.
+
+**"Highest/lowest this week"** is populated from samples MyAir itself observes and timestamps
+locally (`src/providers/pm25Week.ts`), pruned to a rolling 7 days, with an honest "not enough
+data yet" state until there are at least two samples. It is deliberately **not** sourced from
+Qubo's cloud. qubopy (the community reference library) does expose a dedicated endpoint for
+this — `get_purifier_pm25_insights()` / `/control-monitor/api/v1/sp/{sp}/unit/{unit_uuid}/
+device/{device_uuid}/airpurifier/pm25/dayInsight` — but its own test suite only mocks a single
+`{"avgPM25": ...}` field for that call; qubopy's client itself does no real parsing of that
+response (it returns the raw dict verbatim), and nothing in that project or here confirms what
+a real server response for this endpoint actually contains (one field? a per-day array? other
+names?). Rather than guess a schema and risk showing a confidently wrong number, MyAir does not
+call this endpoint. If this is revisited later with a captured real response, it should go
+through the same defensive multi-shape parsing already used for the discovery/shadow endpoints,
+not a single assumed field name.
+
+"Sleep mode" was already a real, device-reported fan mode (`fanControlMode_state` includes
+`sleep` whenever a device exposes that trait — see `toModel()`) that the panel already rendered
+automatically from `fanModesAvailable`; nothing needed to be added for it to appear. There is no
+separate "Silent" mode in Qubo's protocol, so rather than invent a second, disconnected control,
+the existing Sleep button now carries a small "Quiet" caption to describe what it already does.
+Schedule/Timer remain disabled with the existing honest toast — no Qubo API for either exists in
+this codebase or in qubopy.
+
 ## Account/ToS note
 
 Qubo has not published this API for third-party use. Using your own credentials against it

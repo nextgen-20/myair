@@ -1,20 +1,34 @@
-import { useEffect, useRef, useState } from 'react';
-import { Power, CalendarClock, TimerReset, Lock, Unlock, Wind, SlidersHorizontal, Moon, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Power, CalendarClock, TimerReset, Lock, Unlock, Wind, SlidersHorizontal, Moon, Sparkles, ArrowLeftRight, TrendingUp, TrendingDown } from 'lucide-react';
 import type { CommandResult, PurifierDevice, PurifierProvider } from '../providers/types';
+import { pm25ToAqi } from '../providers/aqi';
+import { recordPm25Sample, weeklyHighlights } from '../providers/pm25Week';
 
 /**
  * Qubo control panel styled after the supplied reference image.
  * All readings, available modes and supported controls still come from the
  * real provider/device state; this component only changes presentation.
+ *
+ * The ring can show either the raw PM2.5 reading (µg/m³, as Qubo reports it) or the standard
+ * US EPA AQI computed from that same reading (a public, deterministic formula — see
+ * ../providers/aqi.ts) — never a separate "AQI" field invented or fetched from anywhere.
+ * The green/amber/red band is always derived from the computed AQI, since that's what those
+ * colors are actually standardized against, regardless of which unit is currently shown.
  */
 
 type Band = { key: 'good' | 'moderate' | 'poor' | 'unknown'; label: string; color: string; glow: string };
 
-function bandFor(pm25: number | null): Band {
-  if (pm25 == null) return { key: 'unknown', label: 'No reading', color: '#5c7890', glow: 'rgba(92,120,144,.25)' };
-  if (pm25 <= 50) return { key: 'good', label: 'Good', color: '#4fe39a', glow: 'rgba(79,227,154,.35)' };
-  if (pm25 <= 100) return { key: 'moderate', label: 'Moderate', color: '#f0c250', glow: 'rgba(240,194,80,.35)' };
+function bandFor(aqi: number | null): Band {
+  if (aqi == null) return { key: 'unknown', label: 'No reading', color: '#5c7890', glow: 'rgba(92,120,144,.25)' };
+  if (aqi <= 50) return { key: 'good', label: 'Good', color: '#4fe39a', glow: 'rgba(79,227,154,.35)' };
+  if (aqi <= 100) return { key: 'moderate', label: 'Moderate', color: '#f0c250', glow: 'rgba(240,194,80,.35)' };
   return { key: 'poor', label: 'Poor', color: '#f26a55', glow: 'rgba(242,106,85,.35)' };
+}
+
+function fmtWhen(at: number): string {
+  const d = new Date(at);
+  const sameDay = new Date().toDateString() === d.toDateString();
+  return (sameDay ? 'Today' : d.toLocaleDateString([], { weekday: 'short' })) + ' · ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 function useAnimatedNumber(target: number | null, duration = 750): number | null {
@@ -68,13 +82,22 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  const [unit, setUnit] = useState<'pm25' | 'aqi'>('pm25');
   const offline = d.connectivity === 'offline';
   const pm25 = d.state.pm25;
+  const aqi = pm25ToAqi(pm25);
   const shownPm25 = useAnimatedNumber(pm25);
-  const band = bandFor(pm25);
-  const pct = pm25 == null ? 0 : Math.max(0, Math.min(100, (pm25 / PM25_SCALE_MAX) * 100));
+  const shownAqi = useAnimatedNumber(aqi);
+  const band = bandFor(aqi);
+  const pct = aqi == null ? 0 : Math.max(0, Math.min(100, (aqi / PM25_SCALE_MAX) * 100));
   const offset = CIRC - (pct / 100) * CIRC;
   const modes = d.state.fanModesAvailable;
+
+  // Real, locally-observed weekly high/low — see providers/pm25Week.ts for why this isn't
+  // fetched from Qubo's cloud. Recorded every time the device reports a fresh real reading.
+  useEffect(() => { recordPm25Sample(d.id, pm25); }, [d.id, pm25]);
+  const highlights = useMemo(() => weeklyHighlights(d.id), [d.id, pm25]);
+  const showAsAqi = (v: number) => (unit === 'aqi' ? pm25ToAqi(v) ?? v : v);
   const modeIdx = Math.max(0, modes.findIndex((m) => m.id === d.state.fanMode));
   const levels = d.state.fanSpeedLevelsAvailable.length ? d.state.fanSpeedLevelsAvailable : [1, 2, 3];
   const levelIdx = Math.max(0, levels.findIndex((l) => l === d.state.fanSpeedLevel));
@@ -116,18 +139,46 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
       </div>
 
       <div className="qRingWrap">
+        <div className={'qRingAura band-' + band.key + (offline ? ' offline' : '')} style={{ background: band.glow }} aria-hidden />
         <svg viewBox="0 0 220 220" className="qRing">
           <circle cx="110" cy="110" r={RADIUS} className="qRingTrack" />
           <circle
             cx="110" cy="110" r={RADIUS} className="qRingValue"
-            style={{ stroke: band.color, strokeDasharray: CIRC, strokeDashoffset: pm25 == null ? CIRC : offset, filter: `drop-shadow(0 0 10px ${band.glow})` }}
+            style={{ stroke: band.color, strokeDasharray: CIRC, strokeDashoffset: aqi == null ? CIRC : offset, filter: `drop-shadow(0 0 10px ${band.glow})` }}
           />
         </svg>
         <div className="qRingCenter">
-          <span className="qPmLabel">PM 2.5</span>
-          <strong>{shownPm25 ?? '—'}</strong>
+          <div className="qUnitRow">
+            <span className="qPmLabel">{unit === 'pm25' ? 'PM 2.5' : 'AQI'}</span>
+            {pm25 != null && (
+              <button type="button" className="qUnitToggle" onClick={() => setUnit((u) => (u === 'pm25' ? 'aqi' : 'pm25'))} title="Switch between raw PM2.5 and computed AQI">
+                <ArrowLeftRight size={11} />
+              </button>
+            )}
+          </div>
+          <strong>{(unit === 'pm25' ? shownPm25 : shownAqi) ?? '—'}</strong>
+          {pm25 != null && (
+            <span className="qUnitSub">{unit === 'pm25' ? (aqi != null ? `AQI ${aqi}` : '') : `${pm25} µg/m³`}</span>
+          )}
           <span className={'qBandPill band-' + band.key}>{band.label}</span>
         </div>
+      </div>
+
+      <div className="qWeekRow">
+        {highlights.count >= 2 && highlights.high && highlights.low ? (
+          <>
+            <div className="qWeekStat">
+              <span className="qWeekIcon high"><TrendingUp size={14} /></span>
+              <div><span className="qWeekLabel">Highest this week</span><strong>{unit === 'aqi' ? `AQI ${showAsAqi(highlights.high.value)}` : `${highlights.high.value} µg/m³`}</strong><small>{fmtWhen(highlights.high.at)}</small></div>
+            </div>
+            <div className="qWeekStat">
+              <span className="qWeekIcon low"><TrendingDown size={14} /></span>
+              <div><span className="qWeekLabel">Lowest this week</span><strong>{unit === 'aqi' ? `AQI ${showAsAqi(highlights.low.value)}` : `${highlights.low.value} µg/m³`}</strong><small>{fmtWhen(highlights.low.at)}</small></div>
+            </div>
+          </>
+        ) : (
+          <div className="qWeekEmpty">Highest/lowest PM2.5 this week will appear here once MyAir has observed a few readings — check back later.</div>
+        )}
       </div>
 
       <div className="qModeRow">
@@ -150,7 +201,7 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
             onClick={() => run('mode', () => provider.setFanMode(d.id, m.id), `mode set to ${m.label}`)}
           >
             <span className="qModeIcon"><ModeIcon id={m.id} /></span>
-            <span>{m.label}</span>
+            <span>{m.label}{m.id.toLowerCase() === 'sleep' ? <small className="qModeSub">Quiet</small> : null}</span>
           </button>
         ))}
       </div>
