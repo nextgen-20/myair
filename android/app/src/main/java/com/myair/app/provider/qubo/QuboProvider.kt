@@ -187,8 +187,11 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
         )
         // Qubo's app exposes these four preset modes; a given HPH model may not honor all of them.
         val modes = listOf("auto", "manual", "sleep", "qsense")
-        val nothingRead = !hasPower && !hasMode && !hasSpeed && !hasPm25 && !hasFilter && !hasChildLock
-        val rawDebug = if (nothingRead) api.lastShadowRaw(d.deviceUuid)?.take(4000) else null
+        // Show the raw diagnostic whenever PM2.5 specifically is missing (the recurring
+        // real-world complaint), not only when every single field failed to parse — a device can
+        // very plausibly report power/mode correctly while its PM2.5 attribute lives under a
+        // service/key name this parser doesn't yet recognize.
+        val rawDebug = if (!hasPm25) api.lastShadowRaw(d.deviceUuid)?.take(4000) else null
         return PurifierDeviceModel(
             id = d.deviceUuid,
             name = d.name,
