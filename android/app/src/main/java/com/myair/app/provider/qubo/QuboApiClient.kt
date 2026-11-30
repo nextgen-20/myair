@@ -175,14 +175,23 @@ class QuboApiClient(
     }
 
     /** Flattens the v2 shadow's `services[].attributes` into `serviceName_attributeName -> value`,
-     * matching qubopy's `_parse_shadow_payload`. */
+     * AND merges in the "legacy state dict" shape (`state.reported`/`reported`, verbatim key
+     * names, unprefixed) when present — matching qubopy's `_parse_shadow_payload`
+     * (qubopy/client.py), which defends against both shapes because even its author could not
+     * confirm which one a given account/device sends. A non-object response body (qubopy guards
+     * against this too: `if not isinstance(resp, dict): return DeviceShadow(...)`) yields an empty
+     * shadow instead of throwing, so one unexpected body shape doesn't surface as a hard error. */
     suspend fun getDeviceShadow(deviceUuid: String): QuboShadow = withAuth {
         withContext(Dispatchers.IO) {
             val conn = authedConnection(QuboConstants.deviceShadowV2Path(deviceUuid = deviceUuid), "GET")
             val (code, text) = readBody(conn)
             if (code != 200) throw QuboApiException(describeError(code, text), code)
-            val root = JSONObject(text)
             val reported = linkedMapOf<String, Any?>()
+            val trimmed = text.trim()
+            if (trimmed.isEmpty() || !trimmed.startsWith("{")) return@withContext reported
+            val root = JSONObject(trimmed)
+
+            // 1. services[].attributes (primary Qubo IoT hardware format)
             val services = root.optJSONArray("services")
             if (services != null) {
                 for (i in 0 until services.length()) {
@@ -196,6 +205,18 @@ class QuboApiClient(
                         val value = if (v is JSONObject) v.opt("value") else v
                         if (value != null) reported["${svcName}_$k"] = value
                     }
+                }
+            }
+
+            // 2. legacy state dict, merged verbatim (unprefixed) alongside the flattened keys above
+            val stateObj = root.optJSONObject("state")
+            val legacyReported = stateObj?.optJSONObject("reported") ?: root.optJSONObject("reported")
+            if (legacyReported != null) {
+                val keys = legacyReported.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val value = legacyReported.opt(k)
+                    if (value != null) reported[k] = value
                 }
             }
             reported

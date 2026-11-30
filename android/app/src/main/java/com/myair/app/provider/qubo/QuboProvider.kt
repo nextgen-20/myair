@@ -138,21 +138,52 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
         return toModel(d, shadow)
     }
 
+    /**
+     * Looks up a shadow value by the modern flattened key first, falling back to the "legacy
+     * state dict" key spellings qubopy's own QuboAirPurifier recognizes for this exact field
+     * (qubopy/devices/purifier.py, via `_first_not_none`) — e.g. power can arrive as
+     * `lcSwitchControl_power` (services[] shape) or as a bare `state`/`power`/`power_state` key
+     * (legacy shape). Only key names the reference implementation itself already treats as
+     * equivalent are tried; nothing here invents a new field name.
+     */
+    private fun firstKeyPresent(shadow: QuboShadow, vararg keys: String): String? = keys.firstOrNull { shadow.containsKey(it) }
+    private fun firstValue(shadow: QuboShadow, vararg keys: String): Any? {
+        for (k in keys) { if (shadow.containsKey(k) && shadow[k] != null) return shadow[k] }
+        return null
+    }
+
     private fun toModel(d: QuboDeviceInfo, shadow: QuboShadow): PurifierDeviceModel {
-        val power = asBool(shadow["lcSwitchControl_power"])
-        val mode = (shadow["fanControlMode_state"] as? String)?.lowercase()
-        val speed = (shadow["fanSpeedControl_speed"] as? String)?.toIntOrNull()
-            ?: (shadow["fanSpeedControl_speed"] as? Number)?.toInt()
-        val pm25 = (shadow["aqiStatus_PM25"] as? Number)?.toInt() ?: (shadow["aqiStatus_PM25"] as? String)?.toIntOrNull()
-        val filterPct = (shadow["filterReset_percentage"] as? Number)?.toInt() ?: (shadow["filterReset_percentage"] as? String)?.toIntOrNull()
-        val childLock = asBool(shadow["childLockControl_state"])
+        val powerKeys = arrayOf("lcSwitchControl_power", "state", "power", "power_state")
+        val modeKeys = arrayOf("fanControlMode_state", "mode", "preset_mode")
+        val speedKeys = arrayOf("fanSpeedControl_speed", "speed", "fan_speed", "fanSpeed")
+        val pm25Keys = arrayOf("aqiStatus_PM25", "pm2_5", "pm25", "aqi")
+        val filterKeys = arrayOf("filterReset_percentage", "filter_life", "filter_life_percent")
+        val childLockKeys = arrayOf("childLockControl_state", "child_lock", "childLock")
+
+        val power = asBool(firstValue(shadow, *powerKeys))
+        val mode = (firstValue(shadow, *modeKeys) as? String)?.lowercase()
+        val speedRaw = firstValue(shadow, *speedKeys)
+        val speed = (speedRaw as? String)?.toIntOrNull() ?: (speedRaw as? Number)?.toInt()
+        val pm25Raw = firstValue(shadow, *pm25Keys)
+        val pm25 = (pm25Raw as? Number)?.toInt() ?: (pm25Raw as? String)?.toIntOrNull()
+        val filterRaw = firstValue(shadow, *filterKeys)
+        val filterPct = (filterRaw as? Number)?.toInt() ?: (filterRaw as? String)?.toIntOrNull()
+        val childLock = asBool(firstValue(shadow, *childLockKeys))
+
+        val hasPower = firstKeyPresent(shadow, *powerKeys) != null
+        val hasMode = firstKeyPresent(shadow, *modeKeys) != null
+        val hasSpeed = firstKeyPresent(shadow, *speedKeys) != null
+        val hasPm25 = firstKeyPresent(shadow, *pm25Keys) != null
+        val hasFilter = firstKeyPresent(shadow, *filterKeys) != null
+        val hasChildLock = firstKeyPresent(shadow, *childLockKeys) != null
+
         val traitsPresent = listOfNotNull(
-            "lcSwitchControl".takeIf { shadow.containsKey("lcSwitchControl_power") },
-            "fanSpeedControl".takeIf { shadow.containsKey("fanSpeedControl_speed") },
-            "fanControlMode".takeIf { shadow.containsKey("fanControlMode_state") },
-            "aqiStatus".takeIf { shadow.containsKey("aqiStatus_PM25") },
-            "filterReset".takeIf { shadow.containsKey("filterReset_percentage") },
-            "childLockControl".takeIf { shadow.containsKey("childLockControl_state") },
+            "lcSwitchControl".takeIf { hasPower },
+            "fanSpeedControl".takeIf { hasSpeed },
+            "fanControlMode".takeIf { hasMode },
+            "aqiStatus".takeIf { hasPm25 },
+            "filterReset".takeIf { hasFilter },
+            "childLockControl".takeIf { hasChildLock },
         )
         // Qubo's app exposes these four preset modes; a given HPH model may not honor all of them.
         val modes = listOf("auto", "manual", "sleep", "qsense")
@@ -165,17 +196,17 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
             unsupportedReason = null,
             traits = traitsPresent,
             controls = Controls(
-                power = shadow.containsKey("lcSwitchControl_power"),
-                fanMode = shadow.containsKey("fanControlMode_state"),
+                power = hasPower,
+                fanMode = hasMode,
                 fanPercent = false,
-                fanSpeedLevel = shadow.containsKey("fanSpeedControl_speed"),
-                childLock = shadow.containsKey("childLockControl_state"),
+                fanSpeedLevel = hasSpeed,
+                childLock = hasChildLock,
             ),
             state = PurifierState(
                 power = power, fanMode = mode, fanPercent = null,
-                fanModesAvailable = if (shadow.containsKey("fanControlMode_state")) modes.map { FanModeOption(it, it.replaceFirstChar(Char::uppercase)) } else emptyList(),
+                fanModesAvailable = if (hasMode) modes.map { FanModeOption(it, it.replaceFirstChar(Char::uppercase)) } else emptyList(),
                 pm25 = pm25, filterLifePercent = filterPct,
-                fanSpeedLevel = speed, fanSpeedLevelsAvailable = if (shadow.containsKey("fanSpeedControl_speed")) listOf(1, 2, 3) else emptyList(),
+                fanSpeedLevel = speed, fanSpeedLevelsAvailable = if (hasSpeed) listOf(1, 2, 3) else emptyList(),
                 childLockOn = childLock,
             ),
             lastConfirmedAt = System.currentTimeMillis(),

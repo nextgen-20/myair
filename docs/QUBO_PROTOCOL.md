@@ -232,6 +232,47 @@ the existing Sleep button now carries a small "Quiet" caption to describe what i
 Schedule/Timer remain disabled with the existing honest toast — no Qubo API for either exists in
 this codebase or in qubopy.
 
+## Fix: no PM2.5 reading / no controls despite the official Qubo app working (2026-11-30)
+
+**Symptom** (reported against a real R250/HPH06A purifier, confirmed by on-device screenshots):
+the official Qubo app showed a live PM2.5 reading and working mode/speed controls for the
+device, while MyAir showed "Online" (so discovery/connectivity were fine) but "No reading" for
+PM2.5 and no working power/mode/speed controls.
+
+**Root cause**: `QuboApiClient.getDeviceShadow()` only ever parsed the v2 shadow's
+`services[].attributes` array into flattened `"{serviceName}_{attributeName}"` keys. qubopy's own
+reference client (`qubopy/client.py`, `_parse_shadow_payload()`) parses that same shape **and**
+additionally merges in a second, "legacy state dict" shape — the attribute values nested under
+`state.reported`/`reported` directly, with their original (unprefixed) key names — because, per
+qubopy's own comments, even its author could not confirm which shape a given account/device
+actually returns. MyAir's shadow parser had never been extended to handle that second shape, even
+though the sibling discovery endpoints (`getUnits`/`getDevicesForUnit`) already defend against an
+analogous bare-array-vs-wrapped-object ambiguity via `extractArray()`. For this device/account,
+the real shadow response was evidently using (or partly using) that legacy shape, so the
+flattened keys `toModel()` looked for (`aqiStatus_PM25`, `lcSwitchControl_power`, etc.) were
+absent from the parsed map — not because the device had no data, but because MyAir was only
+reading one of the two shapes Qubo's cloud can send. Since the shadow fetch itself succeeded
+(HTTP 200, valid JSON), this showed up as "Online" with simply nothing populated, rather than the
+existing "Status unknown"/exception-fallback path (`buildModel()`'s `catch` branch) — matching
+exactly what was reported.
+
+**Fix** (`QuboApiClient.kt`, `QuboProvider.kt`):
+- `getDeviceShadow()` now also merges `state.reported` / `reported` into the parsed map verbatim
+  (unprefixed), alongside the existing flattened `services[]` keys — mirroring
+  `_parse_shadow_payload()`. A non-JSON-object response body now yields an empty shadow instead of
+  throwing a parse exception, matching qubopy's own `if not isinstance(resp, dict): return
+  DeviceShadow(...)` guard.
+- `toModel()` now looks up each field (power, mode, fan speed, PM2.5, filter life, child lock) by
+  trying the modern flattened key first, then the exact legacy key spellings qubopy's own
+  `QuboAirPurifier` already recognizes as equivalent for that field (`qubopy/devices/purifier.py`,
+  via `_first_not_none`) — e.g. PM2.5 as `aqiStatus_PM25` or `pm2_5`/`pm25`/`aqi`; power as
+  `lcSwitchControl_power` or `state`/`power`/`power_state`. No new field names were invented here:
+  every alias tried is one the reference library itself already treats as that same attribute.
+- `traits`/`Controls` presence flags now follow the same alias lookup, so a device whose shadow
+  only has the legacy key for a given attribute is no longer shown as not supporting that control.
+- This is purely a response-parsing fix: no change to auth, request shapes, the write/command
+  path, the generic `HPH` family-prefix check, or any UI.
+
 ## Account/ToS note
 
 Qubo has not published this API for third-party use. Using your own credentials against it
