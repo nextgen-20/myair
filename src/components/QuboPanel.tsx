@@ -105,8 +105,21 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
   // the time (even under Auto/Sleep/QSensAI, where the device picks its own speed)
   // was the "complicated"-looking extra control row. Keep it, but only when relevant.
   const currentModeId = modes[modeIdx]?.id?.toLowerCase() ?? '';
-  const showSpeedRow = d.controls.fanSpeedLevel && (currentModeId.includes('manual') || !modes.length);
   const powerOn = d.state.power === true;
+
+  // Qubo's own app shows discrete fan speeds (Low/Medium/High) as buttons alongside
+  // Auto/Sleep in one row, rather than a separate row that only appears once "Manual"
+  // is already selected. Match that: picking a speed switches into manual mode (if it
+  // isn't already) and sets that speed, via the same two real provider calls either way.
+  const speedLabel = (lvl: number, i: number) =>
+    levels.length === 3 && levels[0] === 1 && levels[2] === 3 ? ['Low', 'Medium', 'High'][i] : `Level ${lvl}`;
+  const pickSpeed = async (lvl: number): Promise<CommandResult> => {
+    if (currentModeId !== 'manual') {
+      const modeResult = await provider.setFanMode(d.id, 'manual');
+      if (!modeResult.accepted) return modeResult;
+    }
+    return provider.setFanSpeedLevel(d.id, lvl);
+  };
 
   const run = async (key: string, fn: () => Promise<CommandResult>, what: string) => {
     setBusy(key); setFb(null);
@@ -191,34 +204,49 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
           onClick={() => run('power', () => provider.setPower(d.id, !powerOn), powerOn ? 'turned off' : 'turned on')}
         >
           <span className="qModeIcon"><Power size={23} /></span>
-          <span>{powerOn ? 'On' : 'Switch Off'}</span>
+          <span>{powerOn ? 'On' : 'Off'}</span>
         </button>
 
-        {modes.map((m, i) => (
-          <button key={m.id}
-            className={'qModeBtn' + (i === modeIdx ? ' active' : '')}
-            disabled={offline || busy === 'mode'}
-            onClick={() => run('mode', () => provider.setFanMode(d.id, m.id), `mode set to ${m.label}`)}
+        {d.controls.fanSpeedLevel && levels.map((lvl, i) => (
+          <button key={`speed-${lvl}`}
+            className={'qModeBtn' + (currentModeId === 'manual' && i === levelIdx ? ' active' : '')}
+            disabled={offline || busy === 'speed'}
+            onClick={() => run('speed', () => pickSpeed(lvl), `fan speed set to ${speedLabel(lvl, i)}`)}
           >
-            <span className="qModeIcon"><ModeIcon id={m.id} /></span>
-            <span>{m.label}{m.id.toLowerCase() === 'sleep' ? <small className="qModeSub">Quiet</small> : null}</span>
+            <span className="qModeIcon"><Wind size={18 + i * 3} /></span>
+            <span>{speedLabel(lvl, i)}</span>
           </button>
         ))}
+
+        {modes.filter((m) => !(d.controls.fanSpeedLevel && m.id.toLowerCase() === 'manual') && m.id.toLowerCase() !== 'qsense').map((m) => {
+          const i = modes.findIndex((x) => x.id === m.id);
+          return (
+            <button key={m.id}
+              className={'qModeBtn' + (i === modeIdx ? ' active' : '')}
+              disabled={offline || busy === 'mode'}
+              onClick={() => run('mode', () => provider.setFanMode(d.id, m.id), `mode set to ${m.label}`)}
+            >
+              <span className="qModeIcon"><ModeIcon id={m.id} /></span>
+              <span>{m.label}{m.id.toLowerCase() === 'sleep' ? <small className="qModeSub">Quiet</small> : null}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {showSpeedRow && (
-        <div className="qSpeedRow">
-          <span className="qSpeedLabel"><Wind size={14} /> Fan speed</span>
-          <div className="qSeg qSegSmall" style={{ ['--n' as string]: levels.length }}>
-            <div className="qSegThumb" style={{ transform: `translateX(${levelIdx * 100}%)`, width: `${100 / levels.length}%` }} />
-            {levels.map((lvl, i) => (
-              <button key={lvl} className={'qSegBtn' + (i === levelIdx ? ' sel' : '')} disabled={offline || busy === 'speed'}
-                onClick={() => run('speed', () => provider.setFanSpeedLevel(d.id, lvl), `fan speed level ${lvl}`)}>
-                {lvl}
-              </button>
-            ))}
-          </div>
-        </div>
+      {modes.some((m) => m.id.toLowerCase() === 'qsense') && (
+        <button
+          type="button"
+          className={'qAiSense' + (currentModeId === 'qsense' ? ' on' : '')}
+          disabled={offline || busy === 'mode'}
+          // qsense is one value of the same single fanMode field as auto/manual/sleep, not an
+          // independent flag — so "turning it off" here means falling back to Auto, the same
+          // thing picking any other mode already does.
+          onClick={() => run('mode', () => provider.setFanMode(d.id, currentModeId === 'qsense' ? 'auto' : 'qsense'), currentModeId === 'qsense' ? 'AI Sense turned off (back to Auto)' : 'AI Sense turned on')}
+        >
+          <span className="qAiIcon"><Sparkles size={19} /></span>
+          <div className="qAiText"><strong>AI Sense</strong><span>Clean air, on autopilot</span></div>
+          <span className={'qAiSwitch' + (currentModeId === 'qsense' ? ' on' : '')} aria-hidden><i /></span>
+        </button>
       )}
 
       <div className="qBottomBar">
