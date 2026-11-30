@@ -47,6 +47,9 @@ export interface PurifierDevice {
   state: PurifierState;
   /** epoch ms of the last successful READ from the provider; null if never read. */
   lastConfirmedAt: number | null;
+  /** Diagnostic only: the verbatim raw device-state response, present only when the device is
+   * "supported" but no field could be read from it. Never used for any displayed reading/control. */
+  debugRawShadow?: string | null;
 }
 
 export interface ProviderSnapshot {

@@ -20,6 +20,7 @@ fun ProviderSnapshot.toJson(): String = JSONObject().apply {
                 put("unsupportedReason", d.unsupportedReason ?: JSONObject.NULL)
                 put("traits", JSONArray(d.traits))
                 put("model", d.model ?: JSONObject.NULL)
+                put("debugRawShadow", d.debugRawShadow ?: JSONObject.NULL)
                 put("controls", JSONObject().apply {
                     put("power", d.controls.power); put("fanMode", d.controls.fanMode); put("fanPercent", d.controls.fanPercent)
                     put("fanSpeedLevel", d.controls.fanSpeedLevel); put("childLock", d.controls.childLock)

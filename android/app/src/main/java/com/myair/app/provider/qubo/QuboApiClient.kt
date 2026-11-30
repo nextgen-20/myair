@@ -29,6 +29,11 @@ class QuboApiClient(
     private val onTokensRefreshed: (QuboTokens) -> Unit,
 ) {
 
+    /** Diagnostic only: the verbatim last shadow response body per device UUID, so the UI can
+     * show real troubleshooting data if no field could be parsed from it (see getDeviceShadow). */
+    private val lastShadowRawText = mutableMapOf<String, String>()
+    fun lastShadowRaw(deviceUuid: String): String? = lastShadowRawText[deviceUuid]
+
     private fun connection(path: String, method: String): HttpURLConnection {
         val url = URL(QuboConstants.BASE_URL + path)
         val conn = url.openConnection() as HttpURLConnection
@@ -186,6 +191,7 @@ class QuboApiClient(
             val conn = authedConnection(QuboConstants.deviceShadowV2Path(deviceUuid = deviceUuid), "GET")
             val (code, text) = readBody(conn)
             if (code != 200) throw QuboApiException(describeError(code, text), code)
+            lastShadowRawText[deviceUuid] = text
             val reported = linkedMapOf<String, Any?>()
             val trimmed = text.trim()
             if (trimmed.isEmpty() || !trimmed.startsWith("{")) return@withContext reported

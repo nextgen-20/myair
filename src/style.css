@@ -101,6 +101,10 @@ button:active:not(:disabled){transform:scale(.96)}
 .qBarBtn.active{color:#4fe39a;border-color:#275c43;background:#0f2a1f;box-shadow:0 0 16px rgba(79,227,154,.18)}
 .qBarBtn:disabled{cursor:not-allowed}
 
+.qDebugRaw{position:relative;z-index:1;margin-top:16px;background:#0d1d2c;border:1px solid #182b3e;border-radius:10px;padding:10px 12px;color:#9db8cc;font-size:11px}
+.qDebugRaw summary{cursor:pointer;color:#e6b85c;font-weight:600}
+.qDebugRaw p{margin:8px 0;color:#8aa3b8;line-height:1.5}
+.qDebugRaw pre{white-space:pre-wrap;word-break:break-all;max-height:260px;overflow:auto;background:#081421;border-radius:8px;padding:8px;font-family:'Space Mono',monospace;font-size:10px;color:#b9d5e7;margin:0 0 8px}
 .qToastWrap{position:relative;z-index:1;margin-top:16px}
 .qToast{font-size:12px;line-height:1.5;padding:10px 12px;border-radius:10px;background:#0d2943;color:#b9d5e7;
   animation:qToastIn .22s ease both}
@@ -237,6 +241,9 @@ button:active:not(:disabled){transform:scale(.96)}
    tuned for the dark theme and were nearly invisible against a light panel. */
 :root[data-theme="light"] .qRingTrack{stroke:rgba(16,38,51,.14)}
 :root[data-theme="light"] .qPmLabel{color:#5d7887}
+:root[data-theme="light"] .qDebugRaw{background:#edf4f7;border-color:#d6e2e8;color:#5d7887}
+:root[data-theme="light"] .qDebugRaw p{color:#6c8392}
+:root[data-theme="light"] .qDebugRaw pre{background:#ffffff;color:#1b2b34;border:1px solid #d6e2e8}
 :root[data-theme="light"] .qBandPill.band-good{color:#1a9a62}
 :root[data-theme="light"] .qBandPill.band-moderate{color:#b8860b}
 :root[data-theme="light"] .qBandPill.band-poor{color:#d1483a}

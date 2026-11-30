@@ -83,6 +83,11 @@ data class PurifierDeviceModel(
     val lastConfirmedAt: Long?,
     /** null unless the provider actually reports a model/SKU string (e.g. Qubo's "HPH06"). */
     val model: String? = null,
+    /** Diagnostic only: the verbatim raw shadow/state response body the provider last received
+     * for this device, populated ONLY when the device is "supported" but no field could be read
+     * from it (so the UI can show real troubleshooting data instead of a dead end). Never used to
+     * derive any displayed reading or control itself; truncated to a safe length. */
+    val debugRawShadow: String? = null,
 )
 
 data class ProviderSnapshot(

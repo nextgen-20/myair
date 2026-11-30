@@ -187,6 +187,8 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
         )
         // Qubo's app exposes these four preset modes; a given HPH model may not honor all of them.
         val modes = listOf("auto", "manual", "sleep", "qsense")
+        val nothingRead = !hasPower && !hasMode && !hasSpeed && !hasPm25 && !hasFilter && !hasChildLock
+        val rawDebug = if (nothingRead) api.lastShadowRaw(d.deviceUuid)?.take(4000) else null
         return PurifierDeviceModel(
             id = d.deviceUuid,
             name = d.name,
@@ -211,6 +213,7 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
             ),
             lastConfirmedAt = System.currentTimeMillis(),
             model = d.model.ifBlank { null },
+            debugRawShadow = rawDebug,
         )
     }
 

@@ -268,6 +268,18 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
         </button>
       </div>
 
+      {d.debugRawShadow != null && (
+        <details className="qDebugRaw">
+          <summary>No reading or controls came back from Qubo for this device — show raw diagnostic data</summary>
+          <p>This is the exact, unmodified response MyAir's provider received for this device. Copy it and share it to help diagnose why no PM2.5/power/mode field was recognized in it.</p>
+          <pre>{d.debugRawShadow}</pre>
+          <button type="button" className="ghost" onClick={async () => {
+            try { await navigator.clipboard.writeText(d.debugRawShadow ?? ''); showToast('Copied raw diagnostic data.'); }
+            catch { showToast('Could not copy automatically — select the text above manually.'); }
+          }}>Copy</button>
+        </details>
+      )}
+
       {(toast || fb || busy) && (
         <div className="qToastWrap">
           {busy && <div className="qToast info">Waiting for Qubo…</div>}
