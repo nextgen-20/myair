@@ -24,7 +24,9 @@ export function AddQubo({ snapshot, provider }: { snapshot: ProviderSnapshot; pr
   const native = snapshot.phase !== 'unsupported-platform';
   // A saved Qubo session can be loading or retrying before the first device list
   // arrives. Do not flash the login form while discovery is still in progress.
-  const signedIn = !['needs-permission', 'unsupported-platform', 'permission-denied'].includes(snapshot.phase);
+  const signedIn = snapshot.phase !== 'needs-permission' &&
+    snapshot.phase !== 'unsupported-platform' &&
+    snapshot.phase !== 'permission-denied';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
