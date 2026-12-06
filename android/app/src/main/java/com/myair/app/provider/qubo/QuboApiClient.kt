@@ -186,46 +186,118 @@ class QuboApiClient(
      * confirm which one a given account/device sends. A non-object response body (qubopy guards
      * against this too: `if not isinstance(resp, dict): return DeviceShadow(...)`) yields an empty
      * shadow instead of throwing, so one unexpected body shape doesn't surface as a hard error. */
+    /**
+     * Qubo's current gateway requires the `serviceName` query parameter on the v2 shadow
+     * endpoint. Fetch each documented HPH purifier service separately, then merge the returned
+     * attributes into one reported-state map. A missing optional service must not hide readings
+     * from the services that did respond.
+     */
     suspend fun getDeviceShadow(deviceUuid: String): QuboShadow = withAuth {
         withContext(Dispatchers.IO) {
-            val conn = authedConnection(QuboConstants.deviceShadowV2Path(deviceUuid = deviceUuid), "GET")
-            val (code, text) = readBody(conn)
-            if (code != 200) throw QuboApiException(describeError(code, text), code)
-            lastShadowRawText[deviceUuid] = text
+            val serviceNames = listOf(
+                "lcSwitchControl",
+                "fanSpeedControl",
+                "fanControlMode",
+                "aqiStatus",
+                "filterReset",
+                "childLockControl",
+            )
             val reported = linkedMapOf<String, Any?>()
-            val trimmed = text.trim()
-            if (trimmed.isEmpty() || !trimmed.startsWith("{")) return@withContext reported
-            val root = JSONObject(trimmed)
+            val rawResponses = JSONObject()
+            val failures = mutableListOf<QuboApiException>()
 
-            // 1. services[].attributes (primary Qubo IoT hardware format)
-            val services = root.optJSONArray("services")
-            if (services != null) {
-                for (i in 0 until services.length()) {
-                    val svc = services.optJSONObject(i) ?: continue
-                    val svcName = svc.optString("service", null) ?: continue
-                    val attrs = svc.optJSONObject("attributes") ?: continue
-                    val keys = attrs.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        val v = attrs.opt(k)
-                        val value = if (v is JSONObject) v.opt("value") else v
-                        if (value != null) reported["${svcName}_$k"] = value
-                    }
+            for (serviceName in serviceNames) {
+                val encodedService = java.net.URLEncoder.encode(serviceName, StandardCharsets.UTF_8.name())
+                val path = QuboConstants.deviceShadowV2Path(deviceUuid = deviceUuid) +
+                    "?serviceName=$encodedService"
+                val conn = authedConnection(path, "GET")
+                val (code, body) = readBody(conn)
+                if (code != 200) {
+                    val failure = QuboApiException(describeError(code, body), code)
+                    // Authentication failures must escape immediately so withAuth can refresh.
+                    if (code == 401 || code == 403) throw failure
+                    failures += failure
+                    rawResponses.put(serviceName, JSONObject().put("error", failure.message))
+                    continue
                 }
+
+                val parsedBody: Any = try {
+                    JSONObject(body)
+                } catch (_: Exception) {
+                    body
+                }
+                rawResponses.put(serviceName, parsedBody)
+                mergeShadowResponse(body, serviceName, reported)
             }
 
-            // 2. legacy state dict, merged verbatim (unprefixed) alongside the flattened keys above
-            val stateObj = root.optJSONObject("state")
-            val legacyReported = stateObj?.optJSONObject("reported") ?: root.optJSONObject("reported")
-            if (legacyReported != null) {
-                val keys = legacyReported.keys()
-                while (keys.hasNext()) {
-                    val k = keys.next()
-                    val value = legacyReported.opt(k)
-                    if (value != null) reported[k] = value
+            lastShadowRawText[deviceUuid] = rawResponses.toString()
+            if (rawResponses.length() == failures.size) {
+                val first = failures.firstOrNull()
+                if (first != null) {
+                    throw QuboApiException(
+                        "Qubo returned no readable purifier services. " +
+                            failures.joinToString("; ") { it.message ?: "Unknown service error" },
+                        first.httpStatus,
+                    )
                 }
             }
             reported
+        }
+    }
+
+    /**
+     * Accept both Qubo shadow payloads seen in the community client (services[] and legacy
+     * state.reported) and a single-service response returned by a serviceName-filtered request.
+     */
+    private fun mergeShadowResponse(
+        text: String,
+        requestedService: String,
+        reported: MutableMap<String, Any?>,
+    ) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || !trimmed.startsWith("{")) return
+        val root = JSONObject(trimmed)
+        val payload = root.optJSONObject("data") ?: root
+
+        fun mergeAttributes(serviceName: String, attributes: JSONObject) {
+            val keys = attributes.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val raw = attributes.opt(key)
+                val value = if (raw is JSONObject) raw.opt("value") else raw
+                if (value != null && value != JSONObject.NULL) {
+                    reported["${serviceName}_$key"] = value
+                }
+            }
+        }
+
+        val services = payload.optJSONArray("services")
+        if (services != null) {
+            for (i in 0 until services.length()) {
+                val service = services.optJSONObject(i) ?: continue
+                val name = service.optString("service", requestedService)
+                val attributes = service.optJSONObject("attributes") ?: continue
+                mergeAttributes(name, attributes)
+            }
+        }
+
+        // Some filtered responses return one service object rather than services[].
+        val singleService = payload.optString("service", requestedService)
+        payload.optJSONObject("attributes")?.let { mergeAttributes(singleService, it) }
+        payload.optJSONObject(requestedService)?.optJSONObject("attributes")?.let {
+            mergeAttributes(requestedService, it)
+        }
+
+        // Legacy shadow responses store flat values under state.reported or reported.
+        val state = payload.optJSONObject("state")
+        val legacyReported = state?.optJSONObject("reported") ?: payload.optJSONObject("reported")
+        if (legacyReported != null) {
+            val keys = legacyReported.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = legacyReported.opt(key)
+                if (value != null && value != JSONObject.NULL) reported[key] = value
+            }
         }
     }
 
