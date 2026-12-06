@@ -59,6 +59,7 @@ button:active:not(:disabled){transform:scale(.96)}
 .qConn{font-size:11px;display:inline-flex;align-items:center;gap:7px;color:#8dc7a8;padding:5px 10px;border-radius:20px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06)}
 .qConn i{width:6px;height:6px;border-radius:50%;background:#62d88d;box-shadow:0 0 9px #62d88d}
 .qConn.off{color:#e09a8a}.qConn.off i{background:#e0705a;box-shadow:0 0 9px #e0705a}
+.qConn.unknown{color:#a8b8c8}.qConn.unknown i{background:#8ca2b7;box-shadow:0 0 7px #8ca2b7}
 
 .qRingWrap{position:relative;z-index:1;width:220px;height:220px;margin:18px auto 6px}
 .qRing{width:100%;height:100%;transform:rotate(-90deg)}
