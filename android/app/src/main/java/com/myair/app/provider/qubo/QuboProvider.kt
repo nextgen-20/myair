@@ -186,12 +186,16 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
         val filterPct = (filterRaw as? Number)?.toInt() ?: (filterRaw as? String)?.toIntOrNull()
         val childLock = asBool(firstValue(shadow, *childLockKeys))
 
-        val hasPower = firstKeyPresent(shadow, *powerKeys) != null
-        val hasMode = firstKeyPresent(shadow, *modeKeys) != null
-        val hasSpeed = firstKeyPresent(shadow, *speedKeys) != null
-        val hasPm25 = firstKeyPresent(shadow, *pm25Keys) != null
-        val hasFilter = firstKeyPresent(shadow, *filterKeys) != null
-        val hasChildLock = firstKeyPresent(shadow, *childLockKeys) != null
+        // A key being present is not proof that Qubo returned a usable value. Null,
+        // malformed, or out-of-range attributes must not make the UI claim a control or
+        // sensor is available. In particular, a null PM2.5 attribute must not mark the
+        // whole purifier ONLINE.
+        val hasPower = power != null
+        val hasMode = !mode.isNullOrBlank()
+        val hasSpeed = speed in 1..3
+        val hasPm25 = pm25 != null && pm25 >= 0
+        val hasFilter = filterPct != null && filterPct in 0..100
+        val hasChildLock = childLock != null
 
         val traitsPresent = listOfNotNull(
             "lcSwitchControl".takeIf { hasPower },
