@@ -56,11 +56,13 @@ your hardware."
   whose model starts with `HPH` (Qubo's air-purifier family, which includes the R250 as
   `HPH06` — MyAir does not hard-code that one model; any `HPH`-prefixed device discovered
   is treated as a purifier and shown with its real reported model string).
-- State read: `GET .../devices/{device}/deviceshadow` (v2 shadow), flattened into
-  `serviceName_attributeName` keys exactly as qubopy's shadow parser does, then mapped to
-  power / fan mode (`auto`/`manual`/`sleep`/`qsense`) / fan speed level (1–3) / PM2.5 /
-  filter life % / child lock — **only the fields the device's own shadow response actually
-  contains are shown**; everything else stays `null`.
+- State read: `GET .../devices/{device}/deviceshadow` (v2 shadow), with both required query
+  parameters `serviceName` and `attributeName` supplied for each HPH attribute
+  (`lcSwitchControl/power`, `fanSpeedControl/speed`, `fanControlMode/state`,
+  `aqiStatus/PM25`, `filterReset/percentage`, `childLockControl/state`). Responses are
+  flattened into `serviceName_attributeName` keys and legacy reported-state keys are also
+  accepted. Failed optional attribute requests do not discard successful sibling readings.
+  Only values actually returned by Qubo are displayed; everything else stays `null`.
 - Commands: `PUT .../shadow/attribute` with `{instanceId, serviceName, attributeName,
   attributeValue}`, then re-reads the shadow (up to 6 times, 700ms apart) before the UI is
   allowed to say "Confirmed" — otherwise it shows "accepted, not confirmed" or the error.
@@ -282,3 +284,27 @@ Qubo has not published this API for third-party use. Using your own credentials 
 is not a security bypass, but it is still an unofficial client; Qubo's login response shows
 sessions like this one in the app under **Account → Logged In Devices**, and revoking it
 there (or changing your password) will sign MyAir out.
+
+
+## Qubo shadow request correction (2026-12-06)
+
+The v2 `deviceshadow` endpoint rejects a service-only query with HTTP 400 because
+`attributeName` is also a required string parameter. MyAir now sends both
+`serviceName` and `attributeName` for each known HPH attribute:
+
+| Service | Attribute |
+| --- | --- |
+| `lcSwitchControl` | `power` |
+| `fanSpeedControl` | `speed` |
+| `fanControlMode` | `state` |
+| `aqiStatus` | `PM25` |
+| `filterReset` | `percentage` |
+| `childLockControl` | `state` |
+
+Each request is isolated: a failed optional attribute is recorded in the raw diagnostic
+output while successful sibling responses are still parsed. Authentication failures (401)
+still trigger the existing single token-refresh/retry path. A 403 or a service-specific
+failure no longer discards successful readings from other attributes. This corrects the
+request shape reported by the R250 diagnostics, but does not itself prove that the R250
+returns every listed attribute; the installed build must still be checked against the
+official Qubo app on the physical device.

@@ -121,7 +121,14 @@ class QuboApiClient(
     private suspend fun <T> withAuth(block: suspend () -> T): T {
         val t = tokens
         if (t != null && t.expiresAtEpochSeconds > 0 && t.expiresAtEpochSeconds - nowSeconds() < 300 && t.refreshToken != null) {
-            runCatching { refresh() }
+            try {
+                refresh()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Preserve the original request error; a failed proactive refresh is retried
+                // through the normal 401 path below if Qubo rejects the access token.
+            }
         }
         return try {
             block()
@@ -233,57 +240,69 @@ class QuboApiClient(
         }
     }
 
-    /** Flattens the v2 shadow's `services[].attributes` into `serviceName_attributeName -> value`,
-     * AND merges in the "legacy state dict" shape (`state.reported`/`reported`, verbatim key
-     * names, unprefixed) when present — matching qubopy's `_parse_shadow_payload`
-     * (qubopy/client.py), which defends against both shapes because even its author could not
-     * confirm which one a given account/device sends. A non-object response body (qubopy guards
-     * against this too: `if not isinstance(resp, dict): return DeviceShadow(...)`) yields an empty
-     * shadow instead of throwing, so one unexpected body shape doesn't surface as a hard error. */
     /**
-     * Qubo's current gateway requires the `serviceName` query parameter on the v2 shadow
-     * endpoint. Fetch each documented HPH purifier service separately, then merge the returned
-     * attributes into one reported-state map. A missing optional service must not hide readings
-     * from the services that did respond.
+     * Qubo's v2 shadow endpoint requires BOTH query parameters: `serviceName` and
+     * `attributeName`. A service-only request is rejected by the gateway with HTTP 400
+     * ("Required String parameter 'attributeName' is not present"). Read known HPH purifier
+     * attributes independently so an unavailable optional attribute cannot discard other readings.
+     * Attribute names match the HPH fields used by qubopy: power, speed, state, PM25 and percentage.
      */
     suspend fun getDeviceShadow(deviceUuid: String): QuboShadow = withAuth {
         withContext(Dispatchers.IO) {
-            val serviceNames = listOf(
-                "lcSwitchControl",
-                "fanSpeedControl",
-                "fanControlMode",
-                "aqiStatus",
-                "filterReset",
-                "childLockControl",
+            val serviceAttributes = listOf(
+                "lcSwitchControl" to "power",
+                "fanSpeedControl" to "speed",
+                "fanControlMode" to "state",
+                "aqiStatus" to "PM25",
+                "filterReset" to "percentage",
+                "childLockControl" to "state",
             )
             val reported = linkedMapOf<String, Any?>()
             val rawResponses = JSONObject()
             val failures = mutableListOf<QuboApiException>()
 
-            // These service reads are independent. Fetch them concurrently so one refresh
-            // is bounded by the slowest response rather than the sum of six 15s timeouts.
+            // Keep successful results when an optional attribute fails; bound latency by the
+            // slowest independent request rather than issuing six sequential 15s calls.
             val responses = coroutineScope {
-                serviceNames.map { serviceName ->
+                serviceAttributes.map { (serviceName, attributeName) ->
                     async(Dispatchers.IO) {
-                        serviceName to runCatching {
+                        Triple(serviceName, attributeName, runCatching {
                             val encodedService = java.net.URLEncoder.encode(serviceName, StandardCharsets.UTF_8.name())
+                            val encodedAttribute = java.net.URLEncoder.encode(attributeName, StandardCharsets.UTF_8.name())
                             val path = QuboConstants.deviceShadowV2Path(deviceUuid = deviceUuid) +
-                                "?serviceName=$encodedService"
+                                "?serviceName=$encodedService&attributeName=$encodedAttribute"
                             val conn = authedConnection(path, "GET")
                             readBody(conn)
-                        }
+                        })
                     }
                 }.awaitAll()
             }
 
-            for ((serviceName, result) in responses) {
-                val (code, body) = result.getOrElse { throw it }
-                if (code != 200) {
-                    val failure = QuboApiException(describeError(code, body), code)
-                    // Let withAuth refresh once if the access token was rejected.
-                    if (code == 401 || code == 403) throw failure
+            for ((serviceName, attributeName, result) in responses) {
+                val response = result.getOrNull()
+                if (response == null) {
+                    val cause = result.exceptionOrNull()
+                    if (cause is kotlinx.coroutines.CancellationException) throw cause
+                    val failure = QuboApiException(
+                        "Qubo $serviceName/$attributeName request failed: " +
+                            (cause?.message ?: cause?.javaClass?.simpleName ?: "unknown network error"),
+                    )
                     failures += failure
-                    rawResponses.put(serviceName, JSONObject().put("error", failure.message))
+                    rawResponses.put("$serviceName.$attributeName", JSONObject().put("error", failure.message))
+                    continue
+                }
+
+                val (code, body) = response
+                if (code != 200) {
+                    val failure = QuboApiException(
+                        "Qubo $serviceName/$attributeName: ${describeError(code, body)}",
+                        code,
+                    )
+                    // A 401 may be repaired by withAuth's single refresh/retry. Other errors
+                    // remain local to this attribute so successful sibling readings survive.
+                    if (code == 401) throw failure
+                    failures += failure
+                    rawResponses.put("$serviceName.$attributeName", JSONObject().put("error", failure.message))
                     continue
                 }
 
@@ -292,7 +311,7 @@ class QuboApiClient(
                 } catch (_: Exception) {
                     body
                 }
-                rawResponses.put(serviceName, parsedBody)
+                rawResponses.put("$serviceName.$attributeName", parsedBody)
                 mergeShadowResponse(body, serviceName, reported)
             }
 
@@ -302,8 +321,7 @@ class QuboApiClient(
                 if (first != null) {
                     val uniqueErrors = failures.mapNotNull { it.message }.distinct()
                     throw QuboApiException(
-                        "Qubo returned no readable purifier services. " +
-                            uniqueErrors.joinToString("; "),
+                        "Qubo returned no readable purifier services. " + uniqueErrors.joinToString("; "),
                         first.httpStatus,
                     )
                 }
@@ -311,7 +329,6 @@ class QuboApiClient(
             reported
         }
     }
-
     /**
      * Accept both Qubo shadow payloads seen in the community client (services[] and legacy
      * state.reported) and a single-service response returned by a serviceName-filtered request.
@@ -323,7 +340,11 @@ class QuboApiClient(
     ) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || !trimmed.startsWith("{")) return
-        val root = JSONObject(trimmed)
+        val root = try {
+            JSONObject(trimmed)
+        } catch (_: Exception) {
+            return
+        }
         val payload = root.optJSONObject("data") ?: root
 
         fun mergeAttributes(serviceName: String, attributes: JSONObject) {
