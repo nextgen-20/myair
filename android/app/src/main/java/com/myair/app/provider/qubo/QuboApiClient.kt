@@ -347,15 +347,27 @@ class QuboApiClient(
         }
         val payload = root.optJSONObject("data") ?: root
 
+        // Qubo's filtered v2 endpoint can return the exact record shape:
+        // {"lcSwitchControl.power":{"attributeValue":"on","attributeName":"power",
+        //  "serviceName":"lcSwitchControl","timestamp":...}}
+        // Older parser versions only looked for a nested "value" property and silently
+        // discarded attributeValue, which made a successful response look empty.
+        fun valueFrom(raw: Any?): Any? {
+            if (raw !is JSONObject) return raw?.takeUnless { it == JSONObject.NULL }
+            val value = when {
+                raw.has("attributeValue") -> raw.opt("attributeValue")
+                raw.has("value") -> raw.opt("value")
+                else -> null
+            }
+            return value?.takeUnless { it == JSONObject.NULL }
+        }
+
         fun mergeAttributes(serviceName: String, attributes: JSONObject) {
             val keys = attributes.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
-                val raw = attributes.opt(key)
-                val value = if (raw is JSONObject) raw.opt("value") else raw
-                if (value != null && value != JSONObject.NULL) {
-                    reported["${serviceName}_$key"] = value
-                }
+                val value = valueFrom(attributes.opt(key))
+                if (value != null) reported["${serviceName}_$key"] = value
             }
         }
 
@@ -376,6 +388,38 @@ class QuboApiClient(
             mergeAttributes(requestedService, it)
         }
 
+        // The current v2 response is keyed by "serviceName.attributeName". Also accept
+        // a single unkeyed attribute record containing its own serviceName/attributeName.
+        val payloadKeys = payload.keys()
+        while (payloadKeys.hasNext()) {
+            val key = payloadKeys.next()
+            if (key == "data" || key == "services" || key == "attributes" ||
+                key == "state" || key == "reported" || key == requestedService
+            ) continue
+            val raw = payload.opt(key) as? JSONObject ?: continue
+            val serviceName = raw.optString("serviceName", "")
+            val attributeName = raw.optString("attributeName", "")
+            val dotted = key.lastIndexOf('.')
+            val resolvedService = serviceName.ifBlank {
+                if (dotted > 0) key.substring(0, dotted) else ""
+            }
+            val resolvedAttribute = attributeName.ifBlank {
+                if (dotted > 0 && dotted < key.lastIndex) key.substring(dotted + 1) else ""
+            }
+            if (resolvedService.isNotBlank() && resolvedAttribute.isNotBlank()) {
+                val value = valueFrom(raw)
+                if (value != null) reported["${resolvedService}_${resolvedAttribute}"] = value
+            }
+        }
+
+        // Also accept a response that is itself one attribute record (without a dotted key).
+        val directService = payload.optString("serviceName", "")
+        val directAttribute = payload.optString("attributeName", "")
+        if (directService.isNotBlank() && directAttribute.isNotBlank()) {
+            val value = valueFrom(payload)
+            if (value != null) reported["${directService}_${directAttribute}"] = value
+        }
+
         // Legacy shadow responses store flat values under state.reported or reported.
         val state = payload.optJSONObject("state")
         val legacyReported = state?.optJSONObject("reported") ?: payload.optJSONObject("reported")
@@ -383,8 +427,8 @@ class QuboApiClient(
             val keys = legacyReported.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
-                val value = legacyReported.opt(key)
-                if (value != null && value != JSONObject.NULL) reported[key] = value
+                val value = valueFrom(legacyReported.opt(key))
+                if (value != null) reported[key] = value
             }
         }
     }
