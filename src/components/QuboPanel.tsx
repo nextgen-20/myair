@@ -84,6 +84,8 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
 
   const [unit, setUnit] = useState<'pm25' | 'aqi'>('pm25');
   const offline = d.connectivity === 'offline';
+  const statusUnknown = d.connectivity === 'unknown';
+  const partiallyOnline = d.connectivity === 'partially_online';
   const pm25 = d.state.pm25;
   const aqi = pm25ToAqi(pm25);
   const shownPm25 = useAnimatedNumber(pm25);
@@ -148,7 +150,7 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
             <div className="qDeviceName">{d.name}</div>
           </div>
         </div>
-        <span className={'qConn ' + (offline ? 'off' : 'on')}><i />{offline ? 'Offline' : d.connectivity === 'partially_online' ? 'Partially online' : 'Online'}</span>
+        <span className={'qConn ' + (offline ? 'off' : statusUnknown ? 'unknown' : 'on')}><i />{offline ? 'Offline' : statusUnknown ? 'Status unknown' : partiallyOnline ? 'Partially online' : 'Online'}</span>
       </div>
 
       {d.supported && d.unsupportedReason && (
