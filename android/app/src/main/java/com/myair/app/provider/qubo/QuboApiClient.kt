@@ -2,6 +2,9 @@ package com.myair.app.provider.qubo
 
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -63,10 +66,14 @@ class QuboApiClient(
     }
 
     private fun readBody(conn: HttpURLConnection): Pair<Int, String> {
-        val code = conn.responseCode
-        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-        val text = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() } ?: ""
-        return code to text
+        try {
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() } ?: ""
+            return code to text
+        } finally {
+            conn.disconnect()
+        }
     }
 
     // ------------------------------------------------------------ auth
@@ -137,11 +144,42 @@ class QuboApiClient(
         if (trimmed.startsWith("[")) return JSONArray(trimmed)
         if (trimmed.startsWith("{")) {
             val obj = JSONObject(trimmed)
-            for (key in objectKeys) {
-                obj.optJSONArray(key)?.let { return it }
+
+            fun findArray(container: JSONObject, depth: Int = 0): JSONArray? {
+                if (depth > 2) return null
+                for (key in objectKeys) {
+                    container.optJSONArray(key)?.let { return it }
+                    container.optJSONObject(key)?.let { nested ->
+                        findArray(nested, depth + 1)?.let { return it }
+                        if (listOf("unitUUID", "uuid", "unitId", "deviceUUID", "deviceId")
+                                .any { nested.has(it) && !nested.isNull(it) }) {
+                            return JSONArray().put(nested)
+                        }
+                    }
+                }
+                return null
             }
+
+            return findArray(obj) ?: JSONArray().put(obj)
         }
         return JSONArray()
+    }
+
+    private fun nullableBoolean(o: JSONObject, vararg keys: String): Boolean? {
+        for (key in keys) {
+            if (!o.has(key) || o.isNull(key)) continue
+            return when (val value = o.opt(key)) {
+                is Boolean -> value
+                is Number -> value.toInt() != 0
+                is String -> when (value.trim().lowercase()) {
+                    "true", "1", "online", "on" -> true
+                    "false", "0", "offline", "off" -> false
+                    else -> null
+                }
+                else -> null
+            }
+        }
+        return null
     }
 
     suspend fun getUnits(): List<String> = withAuth {
@@ -173,7 +211,8 @@ class QuboApiClient(
                     deviceType = o.optString("deviceType", o.optString("type", "")),
                     unitUuid = unitUuid,
                     entityUuid = o.optString("entityUUID", o.optString("entityId", uuid)),
-                    isOnline = o.optBoolean("isOnline", o.optBoolean("online", true)),
+                    // Missing/invalid online flags are unknown, never assumed online.
+                    isOnline = nullableBoolean(o, "isOnline", "online"),
                 )
             }
         }
@@ -206,15 +245,27 @@ class QuboApiClient(
             val rawResponses = JSONObject()
             val failures = mutableListOf<QuboApiException>()
 
-            for (serviceName in serviceNames) {
-                val encodedService = java.net.URLEncoder.encode(serviceName, StandardCharsets.UTF_8.name())
-                val path = QuboConstants.deviceShadowV2Path(deviceUuid = deviceUuid) +
-                    "?serviceName=$encodedService"
-                val conn = authedConnection(path, "GET")
-                val (code, body) = readBody(conn)
+            // These service reads are independent. Fetch them concurrently so one refresh
+            // is bounded by the slowest response rather than the sum of six 15s timeouts.
+            val responses = coroutineScope {
+                serviceNames.map { serviceName ->
+                    async(Dispatchers.IO) {
+                        serviceName to runCatching {
+                            val encodedService = java.net.URLEncoder.encode(serviceName, StandardCharsets.UTF_8.name())
+                            val path = QuboConstants.deviceShadowV2Path(deviceUuid = deviceUuid) +
+                                "?serviceName=$encodedService"
+                            val conn = authedConnection(path, "GET")
+                            readBody(conn)
+                        }
+                    }
+                }.awaitAll()
+            }
+
+            for ((serviceName, result) in responses) {
+                val (code, body) = result.getOrElse { throw it }
                 if (code != 200) {
                     val failure = QuboApiException(describeError(code, body), code)
-                    // Authentication failures must escape immediately so withAuth can refresh.
+                    // Let withAuth refresh once if the access token was rejected.
                     if (code == 401 || code == 403) throw failure
                     failures += failure
                     rawResponses.put(serviceName, JSONObject().put("error", failure.message))

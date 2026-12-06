@@ -16,7 +16,7 @@ data class QuboDeviceInfo(
     val deviceType: String,
     val unitUuid: String,
     val entityUuid: String,
-    val isOnline: Boolean,
+    val isOnline: Boolean?,
 )
 
 /** Flattened `reported` shadow map, keyed exactly as Qubo's cloud returns it (serviceName_attributeName). */

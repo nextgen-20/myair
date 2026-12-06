@@ -22,7 +22,11 @@ function DeviceTypeIcon({ d }: { d: PurifierDevice }) {
  */
 export function AddQubo({ snapshot, provider }: { snapshot: ProviderSnapshot; provider: QuboPurifierProvider }) {
   const native = snapshot.phase !== 'unsupported-platform';
-  const signedIn = snapshot.phase === 'ready' || (snapshot.phase === 'loading' && snapshot.devices.length > 0);
+  // A saved Qubo session can be loading or retrying before the first device list
+  // arrives. Do not flash the login form while discovery is still in progress.
+  const signedIn = snapshot.phase !== 'needs-permission' &&
+    snapshot.phase !== 'unsupported-platform' &&
+    snapshot.phase !== 'permission-denied';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -68,7 +72,7 @@ export function AddQubo({ snapshot, provider }: { snapshot: ProviderSnapshot; pr
           </div>
           <span className="label">ADD DEVICE · QUBO</span>
           <h2>Sign in with your Qubo account</h2>
-          <p className="lead">MyAir sends your email and password directly to Qubo's own cloud API over TLS, the same way the official Qubo app does. MyAir never sees or stores your password — only the access/refresh tokens Qubo issues back, kept in Android's encrypted storage.</p>
+          <p className="lead">Your email and password are held temporarily by the sign-in screen and passed to the Android layer, which sends them to Qubo's cloud API over TLS. MyAir does not persist your password; only the access/refresh tokens Qubo issues are kept in Android's encrypted storage.</p>
           <p className="lead small"><strong>This discovers purifiers already set up on your Qubo account.</strong> It does not set up a brand-new, factory/unconfigured purifier — first-time Wi-Fi pairing for a new device is not implemented here; use the official Qubo app for that, then come back here to control it.</p>
           <form onSubmit={submit} className="formGrid">
             <label>Email<input type="email" required value={email} onChange={(e: ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)} autoComplete="username" /></label>
