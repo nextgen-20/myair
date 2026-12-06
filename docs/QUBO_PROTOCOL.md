@@ -308,3 +308,23 @@ failure no longer discards successful readings from other attributes. This corre
 request shape reported by the R250 diagnostics, but does not itself prove that the R250
 returns every listed attribute; the installed build must still be checked against the
 official Qubo app on the physical device.
+
+
+## Fix: parse v2 shadow `attributeValue` records (2026-12-06)
+
+A captured R250 response confirmed that the filtered v2 endpoint returns records keyed by
+`serviceName.attributeName`, with the actual value in `attributeValue` and metadata
+(`serviceName`, `attributeName`, `timestamp`) alongside it. The previous parser only
+unwrapped a nested `value` field, so it treated valid HTTP 200 responses as empty state.
+
+The parser now:
+- Reads `attributeValue` first, while retaining support for older nested `value` payloads.
+- Resolves service/attribute names from the record metadata, falling back to the dotted key.
+- Accepts a single unkeyed attribute record, existing `services[].attributes` responses,
+  and legacy `state.reported` / `reported` maps.
+- Preserves only values actually returned by Qubo; numeric strings are converted by the
+  existing provider model mapper, not hard-coded from the captured example.
+
+The supplied R250 sample therefore maps to power ON, fan speed 1, AUTO mode, PM2.5 207,
+filter life 99%, and child lock disabled. PM2.5 unit display remains governed by the
+existing dashboard's PM2.5 convention; this parser does not infer a unit from the payload.
