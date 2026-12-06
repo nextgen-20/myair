@@ -59,4 +59,7 @@ dependencies {
     // Qubo provider: Keystore-backed storage for the account session (access/refresh token only;
     // the password itself is never stored).
     implementation("androidx.security:security-crypto:1.1.0")
+
+    // Qubo PM2.5 sampling uses the account-authenticated MQTT/TLS broker.
+    implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
 }

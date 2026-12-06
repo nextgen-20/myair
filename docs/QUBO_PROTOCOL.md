@@ -64,13 +64,16 @@ your hardware."
 - Commands: `PUT .../shadow/attribute` with `{instanceId, serviceName, attributeName,
   attributeValue}`, then re-reads the shadow (up to 6 times, 700ms apart) before the UI is
   allowed to say "Confirmed" — otherwise it shows "accepted, not confirmed" or the error.
-- MQTT: **not implemented in this pass.** The REST shadow read above already gives real,
-  live-enough state for a dashboard; real-time push telemetry over Qubo's MQTT broker
-  (`mqtt.platform.quboworld.com:8883`, plain TLS with the same account token — no DNS
-  tricks) is a documented extension point, not yet built. The one case qubopy flags where
-  REST alone is insufficient is PM2.5 going stale until an `aqiRefresh` MQTT command (or the
-  mobile app) prompts a fresh sample — until MQTT is added, MyAir's PM2.5 reading may be
-  stale for the same reason the official app's would be if left untouched.
+- MQTT PM2.5 refresh: MyAir now opens a short-lived TLS MQTT session using the
+  Qubo-issued access token and account UUID, with a random client ID distinct from the
+  phone's Qubo session. It subscribes only to the target device's
+  `/monitor/{unit}/{device}/aqiStatus` topic, publishes the documented
+  `aqiRefresh.refresh` command to `/control/{unit}/{device}/aqiRefresh` at QoS 1,
+  waits up to 10 seconds for an `aqiStatus` event, disconnects, then reads the REST
+  shadow again. It never subscribes to `/control`. A failed or timed-out MQTT refresh
+  does not block ordinary REST discovery/state reads. This is implemented from the
+  qubopy MQTT protocol description, but still requires real-device verification on the
+  R250/HPH06; no claim of R250 hardware verification is made.
 
 ## Why (B) — first-time commissioning — isn't implemented
 

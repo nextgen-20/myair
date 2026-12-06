@@ -130,6 +130,21 @@ class QuboApiClient(
         }
     }
 
+    /**
+     * Ask an HPH purifier to publish a fresh PM2.5 sample. Qubo's documented protocol
+     * requires the aqiRefresh MQTT command; a REST shadow read alone can return stale data.
+     * Returns true only when an aqiStatus monitor event is observed after the command.
+     */
+    suspend fun requestPm25Refresh(device: QuboDeviceInfo): Boolean = withAuth {
+        val active = tokens ?: throw QuboApiException("Not signed in to Qubo.")
+        QuboMqttAqiRefresh.request(
+            accessToken = active.accessToken,
+            userUuid = active.userUuid,
+            unitUuid = device.unitUuid,
+            deviceUuid = device.deviceUuid,
+        )
+    }
+
     // ------------------------------------------------------------ discovery
 
     /**
