@@ -121,7 +121,14 @@ class QuboApiClient(
     private suspend fun <T> withAuth(block: suspend () -> T): T {
         val t = tokens
         if (t != null && t.expiresAtEpochSeconds > 0 && t.expiresAtEpochSeconds - nowSeconds() < 300 && t.refreshToken != null) {
-            runCatching { refresh() }
+            try {
+                refresh()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Preserve the original request error; a failed proactive refresh is retried
+                // through the normal 401 path below if Qubo rejects the access token.
+            }
         }
         return try {
             block()
@@ -333,7 +340,11 @@ class QuboApiClient(
     ) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || !trimmed.startsWith("{")) return
-        val root = JSONObject(trimmed)
+        val root = try {
+            JSONObject(trimmed)
+        } catch (_: Exception) {
+            return
+        }
         val payload = root.optJSONObject("data") ?: root
 
         fun mergeAttributes(serviceName: String, attributes: JSONObject) {
