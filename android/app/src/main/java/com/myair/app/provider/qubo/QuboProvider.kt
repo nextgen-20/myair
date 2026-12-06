@@ -121,7 +121,11 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
             d.deviceType.uppercase().contains("PURIFIER")
         if (!isPurifier) {
             return PurifierDeviceModel(
-                id = d.deviceUuid, name = d.name, room = null, connectivity = if (d.isOnline) Connectivity.ONLINE else Connectivity.OFFLINE,
+                id = d.deviceUuid, name = d.name, room = null, connectivity = when (d.isOnline) {
+                    true -> Connectivity.ONLINE
+                    false -> Connectivity.OFFLINE
+                    null -> Connectivity.UNKNOWN
+                },
                 supported = false, unsupportedReason = "Device model \"${d.model.ifBlank { d.deviceType }}\" is not a Qubo air purifier (HPH series).",
                 traits = emptyList(), controls = Controls(power = false, fanMode = false, fanPercent = false),
                 state = PurifierState(null, null, null, emptyList()), lastConfirmedAt = null, model = d.model.ifBlank { null },
@@ -201,8 +205,9 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
             // state attribute has actually been returned by the shadow endpoint.
             connectivity = when {
                 traitsPresent.isEmpty() -> Connectivity.UNKNOWN
-                d.isOnline -> Connectivity.ONLINE
-                else -> Connectivity.OFFLINE
+                d.isOnline == true -> Connectivity.ONLINE
+                d.isOnline == false -> Connectivity.OFFLINE
+                else -> Connectivity.UNKNOWN
             },
             supported = true,
             unsupportedReason = if (traitsPresent.isEmpty()) {
@@ -261,13 +266,13 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
         return try {
             api.setShadowAttribute(device, service, attribute, value)
             var last: PurifierDeviceModel? = null
-            repeat(6) {
-                delay(700)
-                last = buildModel(device)
-                if (matches(last!!)) {
-                    replaceDevice(last!!)
-                    return CommandOutcome(accepted = true, confirmed = true, error = null)
-                }
+            // One full refresh is enough to verify the command. Repeating all six
+            // service reads six times can exceed the WebView's 20s command timeout.
+            delay(900)
+            last = buildModel(device)
+            if (last != null && matches(last!!)) {
+                replaceDevice(last!!)
+                return CommandOutcome(accepted = true, confirmed = true, error = null)
             }
             last?.let { replaceDevice(it) }
             CommandOutcome(accepted = true, confirmed = false, error = null)
