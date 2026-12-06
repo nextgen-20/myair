@@ -103,11 +103,23 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
                 _snapshot.value = ProviderSnapshot(providerName, Phase.READY, "Signed in, but your Qubo account has no homes/units.", emptyList())
                 return@withLock
             }
-            val allDevices = units.flatMap { api.getDevicesForUnit(it) }
+            val unitSearchErrors = mutableListOf<String>()
+            val allDevices = units.flatMap { unitUuid ->
+                try {
+                    api.getDevicesForUnit(unitUuid)
+                } catch (e: Exception) {
+                    // A rejected session must stop discovery; a single unavailable home
+                    // should not hide devices successfully found in the user's other homes.
+                    if (e is QuboApiException && (e.httpStatus == 401 || e.httpStatus == 403)) throw e
+                    unitSearchErrors += "A Qubo home could not be searched: ${e.message ?: "request failed"}"
+                    emptyList()
+                }
+            }
             devices = allDevices.associateBy { it.deviceUuid }
             val models = allDevices.map { buildModel(it) }
                 .sortedWith(compareByDescending<PurifierDeviceModel> { it.supported }.thenBy { it.name })
-            _snapshot.value = ProviderSnapshot(providerName, Phase.READY, null, models)
+            val discoveryMessage = unitSearchErrors.distinct().joinToString("; ").ifBlank { null }
+            _snapshot.value = ProviderSnapshot(providerName, Phase.READY, discoveryMessage, models)
         } catch (e: QuboApiException) {
             val denied = e.httpStatus == 401 || e.httpStatus == 403
             setPhase(if (denied) Phase.PERMISSION_DENIED else Phase.ERROR, e.message)
