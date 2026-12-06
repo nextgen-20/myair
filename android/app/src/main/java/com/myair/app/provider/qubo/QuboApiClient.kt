@@ -157,7 +157,7 @@ class QuboApiClient(
                         }
                     }
                 }
-                return JSONArray().put(obj)
+                return null
             }
 
             return findArray(obj) ?: JSONArray().put(obj)
