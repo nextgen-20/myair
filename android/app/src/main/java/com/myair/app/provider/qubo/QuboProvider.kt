@@ -76,6 +76,8 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
             api.loginWithEmail(identifier, password).also { tokenStore.save(it) }
             refresh()
             CommandOutcome(true, true, null)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: QuboApiException) {
             setPhase(Phase.PERMISSION_DENIED, e.message)
             CommandOutcome(false, false, e.message)
@@ -107,6 +109,8 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
             val allDevices = units.flatMap { unitUuid ->
                 try {
                     api.getDevicesForUnit(unitUuid)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
                 } catch (e: Exception) {
                     // A rejected session must stop discovery; a single unavailable home
                     // should not hide devices successfully found in the user's other homes.
@@ -137,6 +141,8 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
                 .sortedWith(compareByDescending<PurifierDeviceModel> { it.supported }.thenBy { it.name })
             val discoveryMessage = unitSearchErrors.distinct().joinToString("; ").ifBlank { null }
             _snapshot.value = ProviderSnapshot(providerName, Phase.READY, discoveryMessage, models)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (e: QuboApiException) {
             val denied = e.httpStatus == 401 || e.httpStatus == 403
             setPhase(if (denied) Phase.PERMISSION_DENIED else Phase.ERROR, e.message)
@@ -160,12 +166,15 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
                 state = PurifierState(null, null, null, emptyList()), lastConfirmedAt = null, model = d.model.ifBlank { null },
             )
         }
-        val shadow = try { api.getDeviceShadow(d.deviceUuid) } catch (e: Exception) {
+        val shadow = try { api.getDeviceShadow(d.deviceUuid) } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
             return PurifierDeviceModel(
                 id = d.deviceUuid, name = d.name, room = null, connectivity = Connectivity.UNKNOWN,
                 supported = true, unsupportedReason = "Could not read device state: ${e.message}",
                 traits = listOf("lcSwitchControl", "fanSpeedControl", "fanControlMode"), controls = Controls(false, false, false),
                 state = PurifierState(null, null, null, emptyList()), lastConfirmedAt = null, model = d.model,
+                debugRawShadow = api.lastShadowRaw(d.deviceUuid)?.take(4000),
             )
         }
         return toModel(d, shadow)
@@ -305,6 +314,8 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
             }
             last?.let { replaceDevice(it) }
             CommandOutcome(accepted = true, confirmed = false, error = null)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (e: QuboApiException) {
             CommandOutcome(false, false, e.message)
         } catch (e: Exception) {
