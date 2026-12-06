@@ -27,7 +27,7 @@ function ProviderBlock({ snapshot, provider }: { snapshot: ProviderSnapshot; pro
           <div className="kv"><span>Online / offline</span><b>{connectivityLabel(d.connectivity)}</b></div>
           <div className="kv"><span>Support</span><b>{d.supported ? 'Supported air purifier' : `Unsupported — ${d.unsupportedReason ?? 'unknown reason'}`}</b></div>
           {d.supported && d.unsupportedReason && (
-            <div className="kv"><span>State read error</span><b className="errorText">{d.unsupportedReason}</b></div>
+            <div className="fb err"><strong>Device state read failed:</strong> {d.unsupportedReason}</div>
           )}
           <div className="kv"><span>Supported traits/services</span><b>{d.traits.length ? d.traits.join(', ') : 'None reported'}</b></div>
           <div className="kv"><span>Controls MyAir enables</span><b>{[
