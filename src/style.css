@@ -108,6 +108,7 @@ button:active:not(:disabled){transform:scale(.96)}
 .qToastWrap{position:relative;z-index:1;margin-top:16px}
 .qToast{font-size:12px;line-height:1.5;padding:10px 12px;border-radius:10px;background:#0d2943;color:#b9d5e7;
   animation:qToastIn .22s ease both}
+.qReadError{margin:0 0 14px;display:grid;gap:5px}.qReadError strong{font-size:13px;color:#ffd0d0}.qReadError small{font-size:11px;color:#d7a8a8;line-height:1.45}
 .qToast.ok{background:#0f2f25;color:#8dd9b0}.qToast.warn{background:#2a2113;color:#e6cfa5}.qToast.err{background:#33171a;color:#f0a9a9}.qToast.info{background:#0d2131;color:#9fc3db}
 @keyframes qToastIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:600px){.qpanel{padding:22px 16px 20px;border-radius:18px}.qRingWrap{width:190px;height:190px}.qRingCenter strong{font-size:44px}.qBottomBar{gap:7px}.qBarBtn{padding:11px 4px;font-size:10px}}
