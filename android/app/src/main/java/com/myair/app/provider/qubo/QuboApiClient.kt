@@ -144,14 +144,25 @@ class QuboApiClient(
         if (trimmed.startsWith("[")) return JSONArray(trimmed)
         if (trimmed.startsWith("{")) {
             val obj = JSONObject(trimmed)
-            for (key in objectKeys) {
-                obj.optJSONArray(key)?.let { return it }
+
+            fun findArray(container: JSONObject, depth: Int = 0): JSONArray? {
+                if (depth > 2) return null
+                for (key in objectKeys) {
+                    container.optJSONArray(key)?.let { return it }
+                    container.optJSONObject(key)?.let { nested ->
+                        findArray(nested, depth + 1)?.let { return it }
+                        if (listOf("unitUUID", "uuid", "unitId", "deviceUUID", "deviceId")
+                                .any { nested.has(it) && !nested.isNull(it) }) {
+                            return JSONArray().put(nested)
+                        }
+                    }
+                }
+                return JSONArray().put(obj)
             }
+
+            return findArray(obj) ?: JSONArray().put(obj)
         }
-        // qubopy's discovery client treats a single object response as one record.
-        // Do the same instead of silently converting a valid single-unit/device response
-        // into an empty list. Invalid/error objects are filtered later by missing UUIDs.
-        return JSONArray().put(obj)
+        return JSONArray()
     }
 
     private fun nullableBoolean(o: JSONObject, vararg keys: String): Boolean? {
