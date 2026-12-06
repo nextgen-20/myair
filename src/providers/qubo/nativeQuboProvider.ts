@@ -87,7 +87,9 @@ class NativeQuboProvider implements QuboPurifierProvider {
   private send(payload: object): Promise<CommandResult> {
     const id = `c${++this.seq}`;
     return new Promise((resolve) => {
-      const timer = setTimeout(() => { if (this.pendingCommand.delete(id)) resolve({ accepted: false, confirmed: false, error: 'No response from Qubo (timed out). State is unknown.' }); }, 20000);
+      // A command write plus one six-service state refresh can take longer than
+      // the old 20s bridge timeout (each Qubo HTTP call allows 15s).
+      const timer = setTimeout(() => { if (this.pendingCommand.delete(id)) resolve({ accepted: false, confirmed: false, error: 'No response from Qubo (timed out). State is unknown.' }); }, 40000);
       this.pendingCommand.set(id, (r) => { clearTimeout(timer); resolve(r); });
       this.native.quboCommand(id, JSON.stringify(payload));
     });
