@@ -162,7 +162,6 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
      * (legacy shape). Only key names the reference implementation itself already treats as
      * equivalent are tried; nothing here invents a new field name.
      */
-    private fun firstKeyPresent(shadow: QuboShadow, vararg keys: String): String? = keys.firstOrNull { shadow.containsKey(it) }
     private fun firstValue(shadow: QuboShadow, vararg keys: String): Any? {
         for (k in keys) { if (shadow.containsKey(k) && shadow[k] != null) return shadow[k] }
         return null
@@ -186,12 +185,16 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
         val filterPct = (filterRaw as? Number)?.toInt() ?: (filterRaw as? String)?.toIntOrNull()
         val childLock = asBool(firstValue(shadow, *childLockKeys))
 
-        val hasPower = firstKeyPresent(shadow, *powerKeys) != null
-        val hasMode = firstKeyPresent(shadow, *modeKeys) != null
-        val hasSpeed = firstKeyPresent(shadow, *speedKeys) != null
-        val hasPm25 = firstKeyPresent(shadow, *pm25Keys) != null
-        val hasFilter = firstKeyPresent(shadow, *filterKeys) != null
-        val hasChildLock = firstKeyPresent(shadow, *childLockKeys) != null
+        // A key being present is not proof that Qubo returned a usable value. Null,
+        // malformed, or out-of-range attributes must not make the UI claim a control or
+        // sensor is available. In particular, a null PM2.5 attribute must not mark the
+        // whole purifier ONLINE.
+        val hasPower = power != null
+        val hasMode = !mode.isNullOrBlank()
+        val hasSpeed = speed != null && speed in 1..3
+        val hasPm25 = pm25 != null && pm25 >= 0
+        val hasFilter = filterPct != null && filterPct in 0..100
+        val hasChildLock = childLock != null
 
         val traitsPresent = listOfNotNull(
             "lcSwitchControl".takeIf { hasPower },

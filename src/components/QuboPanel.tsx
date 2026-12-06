@@ -100,13 +100,13 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
   useEffect(() => { recordPm25Sample(d.id, pm25); }, [d.id, pm25]);
   const highlights = useMemo(() => weeklyHighlights(d.id), [d.id, pm25]);
   const showAsAqi = (v: number) => (unit === 'aqi' ? pm25ToAqi(v) ?? v : v);
-  const modeIdx = Math.max(0, modes.findIndex((m) => m.id === d.state.fanMode));
+  const modeIdx = d.state.fanMode == null ? -1 : modes.findIndex((m) => m.id === d.state.fanMode);
   const levels = d.state.fanSpeedLevelsAvailable.length ? d.state.fanSpeedLevelsAvailable : [1, 2, 3];
   const levelIdx = Math.max(0, levels.findIndex((l) => l === d.state.fanSpeedLevel));
   // Only the manual mode actually uses a fixed fan-speed level — showing this row all
   // the time (even under Auto/Sleep/QSensAI, where the device picks its own speed)
   // was the "complicated"-looking extra control row. Keep it, but only when relevant.
-  const currentModeId = modes[modeIdx]?.id?.toLowerCase() ?? '';
+  const currentModeId = modeIdx >= 0 ? modes[modeIdx]?.id?.toLowerCase() ?? '' : '';
   const powerOn = d.state.power === true;
 
   // Qubo's own app shows discrete fan speeds (Low/Medium/High) as buttons alongside
@@ -207,14 +207,14 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
       <div className="qModeRow">
         <button
           className={'qModeBtn qPowerMode' + (powerOn ? ' active' : '') + (pressed === 'power' ? ' pressed' : '')}
-          disabled={!d.controls.power || offline || busy === 'power'}
+          disabled={!d.controls.power || d.state.power == null || offline || busy === 'power'}
           onPointerDown={() => setPressed('power')}
           onPointerUp={() => setPressed(null)}
           onPointerLeave={() => setPressed(null)}
           onClick={() => run('power', () => provider.setPower(d.id, !powerOn), powerOn ? 'turned off' : 'turned on')}
         >
           <span className="qModeIcon"><Power size={23} /></span>
-          <span>{powerOn ? 'On' : 'Off'}</span>
+          <span>{d.state.power == null ? 'Power unknown' : powerOn ? 'On' : 'Off'}</span>
         </button>
 
         {d.controls.fanSpeedLevel && levels.map((lvl, i) => (
@@ -232,7 +232,7 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
           const i = modes.findIndex((x) => x.id === m.id);
           return (
             <button key={m.id}
-              className={'qModeBtn' + (i === modeIdx ? ' active' : '')}
+              className={'qModeBtn' + (modeIdx >= 0 && i === modeIdx ? ' active' : '')}
               disabled={offline || busy === 'mode'}
               onClick={() => run('mode', () => provider.setFanMode(d.id, m.id), `mode set to ${m.label}`)}
             >
@@ -267,14 +267,14 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
           <TimerReset size={19} /><span>Timer</span>
         </button>
         <button
-          className={'qBarBtn' + (d.state.childLockOn ? ' active' : '') + (!d.controls.childLock ? ' disabled' : '')}
-          disabled={!d.controls.childLock || offline || busy === 'lock'}
-          onClick={() => d.controls.childLock
-            ? run('lock', () => provider.setChildLock(d.id, !d.state.childLockOn), d.state.childLockOn ? 'child lock disabled' : 'child lock enabled')
-            : showToast('Child lock is not reported by this device.')}
+          className={'qBarBtn' + (d.state.childLockOn === true ? ' active' : '') + (!d.controls.childLock || d.state.childLockOn == null ? ' disabled' : '')}
+          disabled={!d.controls.childLock || d.state.childLockOn == null || offline || busy === 'lock'}
+          onClick={() => d.controls.childLock && d.state.childLockOn != null
+            ? run('lock', () => provider.setChildLock(d.id, !d.state.childLockOn!), d.state.childLockOn ? 'child lock disabled' : 'child lock enabled')
+            : showToast('Child lock status is unavailable from this device.')}
         >
-          {d.state.childLockOn ? <Lock size={19} /> : <Unlock size={19} />}
-          <span>Child Lock</span>
+          {d.state.childLockOn == null ? <Lock size={19} /> : d.state.childLockOn ? <Lock size={19} /> : <Unlock size={19} />}
+          <span>{d.state.childLockOn == null ? 'Lock status unknown' : 'Child Lock'}</span>
         </button>
       </div>
 
