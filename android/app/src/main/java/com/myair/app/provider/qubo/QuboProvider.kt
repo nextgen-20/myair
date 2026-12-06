@@ -116,6 +116,17 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
                 }
             }
             devices = allDevices.associateBy { it.deviceUuid }
+
+            // Qubo's REST shadow can retain an old PM2.5 value until the purifier receives
+            // aqiRefresh over MQTT. Ask online HPH devices for a fresh sample before reading
+            // their shadows. MQTT failures must not hide otherwise readable REST state.
+            allDevices.filter {
+                it.model.uppercase().startsWith(QuboConstants.PREFIX_AIR_PURIFIER) && it.isOnline != false
+            }.forEach { device ->
+                runCatching { api.requestPm25Refresh(device) }
+                    .onSuccess { eventReceived -> if (eventReceived) delay(500) }
+            }
+
             val models = allDevices.map { buildModel(it) }
                 .sortedWith(compareByDescending<PurifierDeviceModel> { it.supported }.thenBy { it.name })
             val discoveryMessage = unitSearchErrors.distinct().joinToString("; ").ifBlank { null }
