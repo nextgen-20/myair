@@ -162,7 +162,6 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
      * (legacy shape). Only key names the reference implementation itself already treats as
      * equivalent are tried; nothing here invents a new field name.
      */
-    private fun firstKeyPresent(shadow: QuboShadow, vararg keys: String): String? = keys.firstOrNull { shadow.containsKey(it) }
     private fun firstValue(shadow: QuboShadow, vararg keys: String): Any? {
         for (k in keys) { if (shadow.containsKey(k) && shadow[k] != null) return shadow[k] }
         return null
@@ -192,7 +191,7 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
         // whole purifier ONLINE.
         val hasPower = power != null
         val hasMode = !mode.isNullOrBlank()
-        val hasSpeed = speed in 1..3
+        val hasSpeed = speed != null && speed in 1..3
         val hasPm25 = pm25 != null && pm25 >= 0
         val hasFilter = filterPct != null && filterPct in 0..100
         val hasChildLock = childLock != null
