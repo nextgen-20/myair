@@ -234,9 +234,10 @@ class QuboApiClient(
             if (rawResponses.length() == failures.size) {
                 val first = failures.firstOrNull()
                 if (first != null) {
+                    val uniqueErrors = failures.mapNotNull { it.message }.distinct()
                     throw QuboApiException(
                         "Qubo returned no readable purifier services. " +
-                            failures.joinToString("; ") { it.message ?: "Unknown service error" },
+                            uniqueErrors.joinToString("; "),
                         first.httpStatus,
                     )
                 }
