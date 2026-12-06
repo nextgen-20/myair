@@ -86,6 +86,10 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
   const offline = d.connectivity === 'offline';
   const statusUnknown = d.connectivity === 'unknown';
   const partiallyOnline = d.connectivity === 'partially_online';
+  // A successful shadow read confirms that Qubo supplied purifier state, but does not
+  // prove the device's live online flag. Avoid saying "Status unknown" when readings
+  // are actually available; keep the neutral unknown styling and be precise in the label.
+  const readingsAvailable = statusUnknown && d.lastConfirmedAt != null;
   const pm25 = d.state.pm25;
   const aqi = pm25ToAqi(pm25);
   const shownPm25 = useAnimatedNumber(pm25);
@@ -150,7 +154,7 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
             <div className="qDeviceName">{d.name}</div>
           </div>
         </div>
-        <span className={'qConn ' + (offline ? 'off' : statusUnknown ? 'unknown' : 'on')}><i />{offline ? 'Offline' : statusUnknown ? 'Status unknown' : partiallyOnline ? 'Partially online' : 'Online'}</span>
+        <span className={'qConn ' + (offline ? 'off' : statusUnknown ? 'unknown' : 'on')}><i />{offline ? 'Offline' : readingsAvailable ? 'Readings available' : statusUnknown ? 'Status unknown' : partiallyOnline ? 'Partially online' : 'Online'}</span>
       </div>
 
       {d.supported && d.unsupportedReason && (
