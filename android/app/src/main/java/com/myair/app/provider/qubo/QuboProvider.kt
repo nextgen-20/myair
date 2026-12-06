@@ -123,8 +123,14 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
             allDevices.filter {
                 it.model.uppercase().startsWith(QuboConstants.PREFIX_AIR_PURIFIER) && it.isOnline != false
             }.forEach { device ->
-                runCatching { api.requestPm25Refresh(device) }
-                    .onSuccess { eventReceived -> if (eventReceived) delay(500) }
+                try {
+                    if (api.requestPm25Refresh(device)) delay(500)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // MQTT is an enhancement to the REST shadow read, not a prerequisite
+                    // for showing the device's last reported state.
+                }
             }
 
             val models = allDevices.map { buildModel(it) }
