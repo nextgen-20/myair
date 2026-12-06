@@ -151,6 +151,14 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
         <span className={'qConn ' + (offline ? 'off' : 'on')}><i />{offline ? 'Offline' : d.connectivity === 'partially_online' ? 'Partially online' : 'Online'}</span>
       </div>
 
+      {d.supported && d.unsupportedReason && (
+        <div className="qToast err qReadError" role="alert" aria-live="polite">
+          <strong>Unable to load purifier readings</strong>
+          <div>{d.unsupportedReason}</div>
+          <small>MyAir is showing no sensor values because Qubo did not return the device state. No readings are being guessed.</small>
+        </div>
+      )}
+
       <div className="qRingWrap">
         <div className={'qRingAura band-' + band.key + (offline ? ' offline' : '')} style={{ background: band.glow }} aria-hidden />
         <svg viewBox="0 0 220 220" className="qRing">
