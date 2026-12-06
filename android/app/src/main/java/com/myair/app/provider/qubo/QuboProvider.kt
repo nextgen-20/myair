@@ -196,9 +196,18 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
             id = d.deviceUuid,
             name = d.name,
             room = null, // qubopy's discovery response does not include a human room/entity name field
-            connectivity = if (d.isOnline) Connectivity.ONLINE else Connectivity.OFFLINE,
+            // Discovery's online flag alone is not proof that MyAir received readable
+            // purifier state. Keep connectivity unknown until at least one recognized
+            // state attribute has actually been returned by the shadow endpoint.
+            connectivity = when {
+                traitsPresent.isEmpty() -> Connectivity.UNKNOWN
+                d.isOnline -> Connectivity.ONLINE
+                else -> Connectivity.OFFLINE
+            },
             supported = true,
-            unsupportedReason = null,
+            unsupportedReason = if (traitsPresent.isEmpty()) {
+                "Qubo responded, but no recognized purifier state values were returned."
+            } else null,
             traits = traitsPresent,
             controls = Controls(
                 power = hasPower,
@@ -214,7 +223,7 @@ class QuboProvider(context: Context) : PurifierProvider, CredentialAuthProvider 
                 fanSpeedLevel = speed, fanSpeedLevelsAvailable = if (hasSpeed) listOf(1, 2, 3) else emptyList(),
                 childLockOn = childLock,
             ),
-            lastConfirmedAt = System.currentTimeMillis(),
+            lastConfirmedAt = System.currentTimeMillis().takeIf { traitsPresent.isNotEmpty() },
             model = d.model.ifBlank { null },
             debugRawShadow = rawDebug,
         )
