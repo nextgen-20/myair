@@ -22,7 +22,9 @@ function DeviceTypeIcon({ d }: { d: PurifierDevice }) {
  */
 export function AddQubo({ snapshot, provider }: { snapshot: ProviderSnapshot; provider: QuboPurifierProvider }) {
   const native = snapshot.phase !== 'unsupported-platform';
-  const signedIn = snapshot.phase === 'ready' || (snapshot.phase === 'loading' && snapshot.devices.length > 0);
+  // A saved Qubo session can be loading or retrying before the first device list
+  // arrives. Do not flash the login form while discovery is still in progress.
+  const signedIn = !['needs-permission', 'unsupported-platform', 'permission-denied'].includes(snapshot.phase);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
