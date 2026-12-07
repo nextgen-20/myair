@@ -358,7 +358,7 @@ button:not(:disabled):focus-visible{outline:2px solid rgba(103,217,255,.55);outl
 .qAutomationModalHead h3{font-size:20px;margin:5px 0 0}
 .qAutomationModalHead>button{width:30px;height:30px;border-radius:50%;border:1px solid rgba(150,185,205,.2);background:rgba(255,255,255,.06);color:#c7d9e4;font-size:20px}
 .qAutomationLabel{display:block;margin:15px 0 8px;font-size:11px;color:#9bb5c6}
-.qAutomationInput{width:100%;padding:12px;border-radius:11px;border:1px solid #28475e;background:#081723;color:#eaf6ff;font:16px inherit;color-scheme:dark}
+.qAutomationInput{width:100%;padding:12px;border-radius:11px;border:1px solid #28475e;background:#081723;color:#eaf6ff;font:inherit;font-size:16px;color-scheme:dark}
 .qDayPicker,.qTimerChoices{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
 .qDayPicker button,.qTimerChoices button,.qActionPicker button{padding:10px 4px;border-radius:10px;border:1px solid #29465a;background:#0b1c2a;color:#9cb4c4;font-size:11px}
 .qDayPicker button.selected,.qTimerChoices button.selected,.qActionPicker button.selected{border-color:#38bce8;background:rgba(56,188,232,.15);color:#dff8ff}
