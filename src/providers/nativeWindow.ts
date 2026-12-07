@@ -13,6 +13,11 @@ export interface NativeApi {
   quboCommand(requestId: string, json: string): void;
   quboSignIn(requestId: string, email: string, password: string): void;
   quboSignOut(): void;
+  quboGetAutomations(): string;
+  quboSaveSchedule(json: string): string;
+  quboDeleteSchedule(id: string): string;
+  quboSetTimer(deviceId: string, durationMinutes: number): string;
+  quboCancelTimer(deviceId: string): string;
   // Add Remote (infrared)
   hasInfraredHardware(): boolean;
   supportedIrFrequencies(): string;
