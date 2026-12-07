@@ -2,6 +2,7 @@ package com.myair.app.bridge
 
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import com.myair.app.automation.QuboAutomationStore
 import com.myair.app.ir.IrRemoteController
 import com.myair.app.ir.toJson
 import com.myair.app.provider.CommandOutcome
@@ -71,6 +72,34 @@ class NativeBridge(
     fun quboRefresh() { scope.launch { qubo.refresh() } }
     @JavascriptInterface
     fun quboCommand(requestId: String, json: String) = runCommand(qubo, requestId, "__myairOnQuboCommand", json)
+
+    @JavascriptInterface
+    fun quboGetAutomations(): String = JSONObject().apply {
+        put("schedules", JSONArray(QuboAutomationStore.listSchedules(webView.context)))
+        put("timers", JSONObject(QuboAutomationStore.listTimers(webView.context)))
+    }.toString()
+
+    @JavascriptInterface
+    fun quboSaveSchedule(json: String): String = try {
+        QuboAutomationStore.saveSchedule(webView.context, json)
+    } catch (e: Exception) {
+        JSONObject().put("error", e.message ?: "Could not save schedule.").toString()
+    }
+
+    @JavascriptInterface
+    fun quboDeleteSchedule(id: String): String = JSONObject()
+        .put("deleted", QuboAutomationStore.deleteSchedule(webView.context, id)).toString()
+
+    @JavascriptInterface
+    fun quboSetTimer(deviceId: String, durationMinutes: Int): String = try {
+        QuboAutomationStore.setTimer(webView.context, deviceId, durationMinutes)
+    } catch (e: Exception) {
+        JSONObject().put("error", e.message ?: "Could not start timer.").toString()
+    }
+
+    @JavascriptInterface
+    fun quboCancelTimer(deviceId: String): String = JSONObject()
+        .put("cancelled", QuboAutomationStore.cancelTimer(webView.context, deviceId)).toString()
 
     @JavascriptInterface
     fun quboSignIn(requestId: String, email: String, password: String) {
