@@ -14,7 +14,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.DayOfWeek
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.UUID
@@ -133,7 +132,7 @@ object QuboAutomationStore {
         }
     }
 
-    internal fun enqueueNextSchedule(context: Context, item: JSONObject, policy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE) {
+    internal fun enqueueNextSchedule(context: Context, item: JSONObject, policy: ExistingWorkPolicy = ExistingWorkPolicy.APPEND_OR_REPLACE) {
         val next = nextOccurrence(item) ?: return
         enqueue(context, scheduleWork(item.getString("id")), "schedule", item.getString("id"),
             item.getString("deviceId"), next.toInstant().toEpochMilli(), policy)
