@@ -80,6 +80,12 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
   const [fb, setFb] = useState<Feedback>(null);
   const [pressed, setPressed] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [automationDialog, setAutomationDialog] = useState<'schedule' | 'timer' | null>(null);
+  const [automationData, setAutomationData] = useState<{ schedules: Array<{ id: string; deviceId: string; hour: number; minute: number; days: number[]; on: boolean; enabled: boolean }>; timers: Record<string, { id: string; endAt: number; durationMinutes: number }> }>({ schedules: [], timers: {} });
+  const [scheduleTime, setScheduleTime] = useState('07:00');
+  const [scheduleDays, setScheduleDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [scheduleOn, setScheduleOn] = useState(true);
+  const [timerMinutes, setTimerMinutes] = useState(120);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const [unit, setUnit] = useState<'pm25' | 'aqi'>('pm25');
@@ -134,6 +140,47 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
     finally { setBusy(null); }
   };
 
+  const refreshAutomations = () => {
+    try {
+      const raw = window.MyAirNative?.quboGetAutomations();
+      if (raw) setAutomationData(JSON.parse(raw));
+    } catch { /* keep the last successfully loaded automation list */ }
+  };
+  useEffect(() => { refreshAutomations(); }, [d.id]);
+  const automationApi = () => {
+    if (!window.MyAirNative) { showToast('Schedules and timers are available in the Android app only.'); return null; }
+    return window.MyAirNative;
+  };
+  const saveSchedule = () => {
+    const api = automationApi(); if (!api) return;
+    const [hour, minute] = scheduleTime.split(':').map(Number);
+    try {
+      const result = JSON.parse(api.quboSaveSchedule(JSON.stringify({
+        id: (globalThis.crypto?.randomUUID?.() ?? `schedule-${Date.now()}`),
+        deviceId: d.id, hour, minute, days: scheduleDays, on: scheduleOn, enabled: true,
+      })));
+      if (result.error) { showToast(result.error); return; }
+      setAutomationDialog(null); refreshAutomations(); showToast('Weekly schedule saved on this phone.');
+    } catch (e) { showToast(`Could not save schedule: ${String(e)}`); }
+  };
+  const deleteSchedule = (id: string) => {
+    const api = automationApi(); if (!api) return;
+    try { api.quboDeleteSchedule(id); refreshAutomations(); showToast('Schedule deleted.'); }
+    catch { showToast('Could not delete schedule.'); }
+  };
+  const startTimer = () => {
+    const api = automationApi(); if (!api) return;
+    try {
+      const result = JSON.parse(api.quboSetTimer(d.id, timerMinutes));
+      if (result.error) { showToast(result.error); return; }
+      setAutomationDialog(null); refreshAutomations(); showToast(`Turn-off timer set for ${timerMinutes / 60} hour(s).`);
+    } catch (e) { showToast(`Could not start timer: ${String(e)}`); }
+  };
+  const cancelTimer = () => {
+    const api = automationApi(); if (!api) return;
+    try { api.quboCancelTimer(d.id); refreshAutomations(); showToast('Timer cancelled.'); }
+    catch { showToast('Could not cancel timer.'); }
+  };
   const showToast = (text: string) => {
     setToast(text);
     if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -264,11 +311,11 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
       )}
 
       <div className="qBottomBar">
-        <button className="qBarBtn disabled" onClick={() => showToast('Schedule is not exposed by Qubo’s cloud API in this app.')}>
+        <button className="qBarBtn" onClick={() => setAutomationDialog('schedule')}>
           <CalendarClock size={19} /><span>Schedule</span>
         </button>
-        <button className="qBarBtn disabled" onClick={() => showToast('Timer is not exposed by Qubo’s cloud API in this app.')}>
-          <TimerReset size={19} /><span>Timer</span>
+        <button className={'qBarBtn' + (automationData.timers[d.id] ? ' active' : '')} onClick={() => setAutomationDialog('timer')}>
+          <TimerReset size={19} /><span>{automationData.timers[d.id] ? 'Timer active' : 'Timer'}</span>
         </button>
         <button
           className={'qBarBtn' + (d.state.childLockOn ? ' active' : '') + (!d.controls.childLock ? ' disabled' : '')}
@@ -281,6 +328,68 @@ export function QuboPanel({ device: d, provider, onBack }: { device: PurifierDev
           <span>Child Lock</span>
         </button>
       </div>
+
+      <section className="qAutomationSummary" aria-label="Saved automations">
+        <div className="qAutomationHead"><strong>MyAir automations</strong><span>Runs from this phone</span></div>
+        {automationData.timers[d.id] && (
+          <div className="qAutomationItem">
+            <div><strong>Turn off timer</strong><span>Turns purifier off at {new Date(automationData.timers[d.id].endAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></div>
+            <button type="button" onClick={cancelTimer}>Cancel</button>
+          </div>
+        )}
+        {automationData.schedules.filter((s) => s.deviceId === d.id).map((s) => (
+          <div className="qAutomationItem" key={s.id}>
+            <div><strong>{s.on ? 'Turn on' : 'Turn off'} · {String(s.hour).padStart(2, '0')}:{String(s.minute).padStart(2, '0')}</strong><span>{s.days.map((day) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day]).join(', ')}</span></div>
+            <button type="button" onClick={() => deleteSchedule(s.id)}>Delete</button>
+          </div>
+        ))}
+        {automationData.schedules.every((s) => s.deviceId !== d.id) && !automationData.timers[d.id] && (
+          <p>No schedules or timers saved for this purifier.</p>
+        )}
+        <small>Phone-side automation: the phone must be powered on and connected to the internet when the action is due. Android may delay background work slightly.</small>
+      </section>
+
+      {automationDialog && (
+        <div className="qModalBackdrop" role="presentation" onClick={() => setAutomationDialog(null)}>
+          <section className="qAutomationModal" role="dialog" aria-modal="true" aria-labelledby="qAutomationTitle" onClick={(e) => e.stopPropagation()}>
+            <div className="qAutomationModalHead">
+              <div><span>MYAIR · AUTOMATIONS</span><h3 id="qAutomationTitle">{automationDialog === 'schedule' ? 'Weekly schedule' : 'Turn-off timer'}</h3></div>
+              <button type="button" aria-label="Close" onClick={() => setAutomationDialog(null)}>×</button>
+            </div>
+            {automationDialog === 'schedule' ? (
+              <>
+                <label className="qAutomationLabel">Time</label>
+                <input className="qAutomationInput" type="time" value={scheduleTime} onChange={(e) => setScheduleTime(e.target.value)} />
+                <label className="qAutomationLabel">Repeat on</label>
+                <div className="qDayPicker">
+                  {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((day, i) => (
+                    <button type="button" key={i} className={scheduleDays.includes(i) ? 'selected' : ''} onClick={() => setScheduleDays((old) => old.includes(i) ? old.filter((x) => x !== i) : [...old, i].sort())}>{day}</button>
+                  ))}
+                </div>
+                <label className="qAutomationLabel">Action</label>
+                <div className="qActionPicker">
+                  <button type="button" className={scheduleOn ? 'selected' : ''} onClick={() => setScheduleOn(true)}>Turn ON</button>
+                  <button type="button" className={!scheduleOn ? 'selected' : ''} onClick={() => setScheduleOn(false)}>Turn OFF</button>
+                </div>
+                <button type="button" className="qAutomationSave" disabled={scheduleDays.length === 0} onClick={saveSchedule}>Save weekly schedule</button>
+              </>
+            ) : (
+              <>
+                <label className="qAutomationLabel">Turn purifier off after</label>
+                <div className="qTimerChoices">
+                  {[30, 60, 120, 240, 480].map((mins) => (
+                    <button type="button" key={mins} className={timerMinutes === mins ? 'selected' : ''} onClick={() => setTimerMinutes(mins)}>{mins < 60 ? '30 min' : `${mins / 60} hr`}</button>
+                  ))}
+                </div>
+                <p className="qAutomationHint">The timer starts now and sends a real OFF command when it expires.</p>
+                <button type="button" className="qAutomationSave" onClick={startTimer}>{automationData.timers[d.id] ? 'Replace timer' : 'Start timer'}</button>
+                {automationData.timers[d.id] && <button type="button" className="qAutomationCancel" onClick={() => { cancelTimer(); setAutomationDialog(null); }}>Cancel current timer</button>}
+              </>
+            )}
+            <p className="qAutomationFootnote">Saved on this Android phone, not in Qubo's cloud. Requires power and internet when it runs. Android battery settings may delay it.</p>
+          </section>
+        </div>
+      )}
 
       {d.debugRawShadow != null && (
         <details className="qDebugRaw" open={pm25 == null}>
