@@ -1,6 +1,7 @@
 package com.myair.app
 
 import android.app.Application
+import com.myair.app.automation.QuboAutomationStore
 import com.myair.app.provider.PurifierProvider
 import com.myair.app.provider.UnavailablePurifierProvider
 import com.myair.app.provider.qubo.QuboProvider
@@ -28,5 +29,6 @@ class MyAirApp : Application() {
                 "is not available from any public Maven repository. See docs/GOOGLE_HOME_SDK_SETUP.md."
         )
         quboProvider = QuboProvider(this)
+        QuboAutomationStore.restore(this)
     }
 }
