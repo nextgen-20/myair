@@ -328,3 +328,29 @@ The parser now:
 The supplied R250 sample therefore maps to power ON, fan speed 1, AUTO mode, PM2.5 207,
 filter life 99%, and child lock disabled. PM2.5 unit display remains governed by the
 existing dashboard's PM2.5 convention; this parser does not infer a unit from the payload.
+
+
+## MyAir phone-side Schedule and Timer (2026-12-07)
+
+The community Qubo protocol source currently used by MyAir does not document a verified cloud
+API for creating or managing purifier schedules/countdowns. MyAir therefore does **not** claim
+these automations are stored in Qubo's cloud or visible in the official Qubo app.
+
+The Schedule and Timer controls are implemented as Android WorkManager jobs on the phone:
+
+- **Schedule:** recurring weekly ON/OFF action at a selected local time and selected weekdays.
+- **Timer:** one-shot turn-OFF action after a selected duration (30 minutes to 8 hours in the UI).
+- Automations are stored in app-private SharedPreferences and restored/re-enqueued when MyAir
+  starts. WorkManager persists jobs across app process death and device reboot.
+- Jobs require network connectivity, refresh the Qubo account/device list, then use the same
+  authenticated Qubo power command and read-back verification as the dashboard controls.
+- If Qubo does not confirm the requested state, the job retries rather than marking the action
+  successful. A recurring schedule is queued for its next selected weekday only after the
+  current occurrence is confirmed.
+
+**Limitations:** these are phone-side, not purifier/cloud-side schedules. The phone must be powered
+on, MyAir must remain installed, the Qubo account session must remain valid, and internet must be
+available when a job runs. Android battery optimization/Doze and WorkManager scheduling can delay
+execution; this is not a precision alarm. If the phone is off or disconnected at the due time, the
+action may run later after the constraints are met. The official Qubo app remains the right choice
+for schedules that must be stored and executed by Qubo itself.
